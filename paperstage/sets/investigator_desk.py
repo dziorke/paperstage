@@ -226,6 +226,17 @@ def lay_on_desk(st, sprite, x, z, width, yaw=0.0, lift=0.0, **kw):
     return c.move_to(0.5, 0.5, (x, DESK_TOP + 0.0015 + lift + c.thick * 0.5, z))
 
 
+# where things are, in metres; docs/make_reference.py writes it into the reference
+MEASURES = {
+    "Evidence board": f"x {-BOARD_W / 2:g} to {BOARD_W / 2:g}, y {BOARD_Y:g} to {BOARD_Y + BOARD_H:.2f}, z {BOARD_Z:g}",
+    "Cork inside the frame, for papers": f"u {BOARD_CORK[0]:g} to {BOARD_CORK[2]:g}, v {BOARD_CORK[1]:g} to {BOARD_CORK[3]:g}; {(BOARD_CORK[2] - BOARD_CORK[0]) * BOARD_W:.2f} x {(BOARD_CORK[3] - BOARD_CORK[1]) * BOARD_H:.2f} m",
+    "A paper 0.50 m wide on the board": f"covers {0.5 / BOARD_W:.2f} of u; 0.50 m of height are {0.5 / BOARD_H:.2f} of v",
+    "Desk top": f"y {DESK_TOP:g}, x {-DESK_W / 2:g} to {DESK_W / 2:g}, z {DESK_FRONT - DESK_D:.2f} to {DESK_FRONT:.2f} (front edge)",
+    "Free desk beside the lamp, for lay_on_desk": f"x {DESK_FREE['x'][0]:g} to {DESK_FREE['x'][1]:g}, z {DESK_FREE['z'][0]:g} to {DESK_FREE['z'][1]:g}",
+    "Floor and wall": f"y 0; wall at z {WALL_Z:g}",
+}
+
+
 # ------------------------------------------------------------------ camera presets
 # Static presets: eye, target, fov (+ focus, aperture, max_coc). Moves: "a" = start, "b" = end (see move()).
 CAMERAS = {

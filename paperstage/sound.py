@@ -247,6 +247,9 @@ def render_layers(frames, fps, events, seed=7, picker=None, *, recordings=None):
     return bed, foley
 
 
+TARGET_NOTE = "paperstage loudness target"          # in the film's comment; checks.py reads it
+
+
 def generated_layers(frames, fps, events, seed=7):
     """Stand-in stems that need no recordings: a very quiet made-up room tone and a made-up rustle for every "brush"
     event (other events are ignored). For the example and for drafts; the recorded beds and foley of render_layers sound
@@ -268,6 +271,20 @@ def generated_layers(frames, fps, events, seed=7):
         bed[:fade] *= ramp
         bed[-fade:] *= ramp[::-1]
     return bed, foley
+
+
+def stems(layers, frames, fps, events):
+    """What a function for film.make(layers=) gives, checked: (bed, foley), two float arrays of shape (n, 2) with
+    n = round(frames * 48000 / fps) samples, 1.0 = full scale. The bed goes down under the voice, the foley does not."""
+    out = layers(frames, fps, events); n = round(frames * RATE / fps); name = getattr(layers, "__name__", "layers")
+    if not isinstance(out, (tuple, list)) or len(out) != 2:
+        raise ValueError(f"{name}() must return two arrays, (bed, foley)")
+    for what, data in zip(("bed", "foley"), out):
+        if getattr(data, "shape", None) != (n, 2) or data.dtype.kind != "f":
+            raise ValueError(f"{name}(): the {what} must be a float array of shape ({n}, 2), stereo at {RATE} Hz; "
+                             f"it is {getattr(data, 'dtype', type(data).__name__)} {getattr(data, 'shape', '')}")
+        if not np.isfinite(data).all(): raise ValueError(f"{name}(): the {what} holds values that are not numbers")
+    return out
 
 
 def _ffmpeg(*args, level="error"):
@@ -327,7 +344,7 @@ def mux(video, output, frames, fps, events, voice=None, voice_start=0, *, layer_
         layer_renderer = render_layers
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         tmp = Path(tmp)
-        bed, foley = layer_renderer(frames, fps, events)
+        bed, foley = stems(layer_renderer, frames, fps, events)
         n = len(bed)
         audio = ["-f", "f32le", "-ar", RATE, "-ac", 2]
         bed.astype("<f4", copy=False).tofile(tmp / "bed.raw")
@@ -374,7 +391,8 @@ def mux(video, output, frames, fps, events, voice=None, voice_start=0, *, layer_
             _ffmpeg("-i", video, "-i", premix, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                     "-af", f"{norm},aresample={RATE},aformat=channel_layouts=stereo,"
                            f"atrim=end_sample={n},volume={trim:.3f}dB",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output)
+                    "-c:a", "aac", "-b:a", "192k", "-metadata", f"comment={TARGET_NOTE} {loudness:g} LUFS",
+                    "-movflags", "+faststart", output)
             integrated, true_peak = measure(output)
             if true_peak < TARGET_TP:  # ebur128 rounds true peak to a tenth of a decibel
                 return integrated, true_peak

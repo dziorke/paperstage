@@ -30,13 +30,16 @@ Use the full path of the environment's Python, and run every command below in th
    [opening and retention](docs/research/opening-and-retention.md) and [pace and voice](docs/research/pace-and-voice.md).
    **Wait until the person agrees.**
 3. **Write** `<film>_v1.py`. The shape is below; every function with its arguments, units and defaults is in
-   [docs/reference.md](docs/reference.md). Look there, not into the source.
+   [docs/reference.md](docs/reference.md), with the measurements, cameras and parts of every set. Look there, not into the source. How to turn a card
+   over, hinge a door, fade between two states and leave out parts of a set is in [docs/recipes.md](docs/recipes.md).
 4. **Stills first**: `python -m paperstage.stills <film>_v1.py` puts 12 frames into `out/stills/<film>_v1.png` within seconds.
    `--time 0:04-0:08` shows a part, `--at 0:05` one frame with a list of what is on screen, spoken and sounding there.
 5. **Look at the pictures**, really open them, and repair. What to look for is in the next section. Repeat 4 and 5 until nothing is left.
 6. **Render**: `python <film>_v1.py`, in the background if it takes long, one at a time.
-7. **Check**: `python -m paperstage.checks out/<film>_v1.mp4` finds empty, frozen and single wrong frames and wrong loudness. Then
-   look at frames of the finished file too: `python -m paperstage.stills out/<film>_v1.mp4`.
+7. **Check**: `python -m paperstage.checks out/<film>_v1.mp4` finds empty, frozen and single wrong frames and wrong loudness. It takes the
+   loudness that the film was made for from the file, so it needs no number; which one to choose is in [How loud](#how-loud). Then look
+   at frames of the finished file too: `python -m paperstage.stills out/<film>_v1.mp4` writes `out/stills/<film>_v1_video.png`, next to the
+   stills of the script.
 8. **Hand over**: the path of the MP4, its length and loudness, and two or three times where the person should look or listen, with a
    question for each. Say what you could not judge: the voice, the music, the feeling of the movement.
 9. **Fix by time.** For "at 0:05 the note covers the photo", first look: `python -m paperstage.stills <film>_v1.py --at 0:05`. It names
@@ -55,7 +58,9 @@ Use the full path of the environment's Python, and run every command below in th
 - **The first frame** already tells what it is about. The last one is not black and shows the point of the story.
 
 The lines marked `LOOK` that `--at` prints are measured: covered cards, overlaps, things too close to the edge. They miss what is ugly, and
-a stamp over a photo can be meant. Your eyes decide, then the person's.
+a stamp over a photo can be meant. Say so in the script: `st.card(..., role="background")` for a card that other things may lie over,
+`role="hidden"` for one that is covered on purpose (`pin_to_board` and `lay_on_desk` take it too). It is still listed, but no longer warned about.
+Your eyes decide, then the person's.
 
 ## Rules
 
@@ -132,6 +137,43 @@ film.make(f"out/{NAME}.mp4", frames, picture, captions=text, voice="vo.mp3", eve
 Take the times for cards from `times` as well, so a card lands on its word: `times[words.index("string.")]`. The film should last until about
 0.5 s after `vo_end` in `timing.json`.
 
+### How loud
+
+| The film has | `loudness=` in `film.make` |
+|---|---|
+| a voice, or music as the main thing | leave it out: -14 LUFS, the level of the large platforms |
+| captions only, with rustles, room tone or quiet sounds of your own | -26 to -24; at -14 the noise in them would be pulled up |
+
+`film.make` writes the number into the MP4 and `paperstage.checks` compares with it. `--lufs -14` checks against another one, and is only needed
+for files that were not made here (they count as -14).
+
+### Captions without a voice
+
+You set the times by hand, so the reader needs the time that the speaker would have taken. My rule of thumb, not measured: 0.3 to 0.4 s a word, a
+little more for long words and numbers, about 0.5 s of nothing new after a sentence, and `hold=1.1` so that the last words stay. No group should be
+gone in under a second. Read it aloud once at that speed; if you stumble, it is too fast.
+
+Two to four words are shown together. A group ends after four words, at the end of a sentence, or at a comma or colon from the second word on; the last
+word of a sentence is not left alone (five words become three and two). To keep words together yourself, give the number of words in every
+group: `captions.ass(words, times, size=SIZE, counts=[3, 2, 4])`. The numbers must add up to all words. A single word in a group of its own is a
+good last beat, if it is meant.
+
+### Sounds of your own
+
+`layers=` takes a function that returns two float32 arrays of shape `(n, 2)`: stereo, 48000 Hz, `n = round(frames * 48000 / fps)`, 1.0 = full scale.
+The first is the bed (it goes down under the voice), the second the foley (it does not). Start from the package's own:
+
+```python
+import numpy as np
+def layers(frames, fps, events):
+    bed, foley = sound.generated_layers(frames, fps, events)                    # room tone at -58 dB, rustles at about -30 dB
+    n = 4800; foley[96000:96000 + n] += 0.1 * (np.sin(0.0144 * np.arange(n)) * np.linspace(1, 0, n) ** 3)[:, None]     # a knock at 0:02
+    return bed, foley                                                           # film.make(..., layers=layers)
+```
+
+What counts is the distance between them, because the whole mix is set to `loudness` afterwards. A quiet bed such as wind or sea is
+right at about -40 dB, short sounds at -30 to -20 dB. `--at` lists the levels of both around that time.
+
 **Several places.** Every stage after the first shares its graphics context, and `picture` chooses:
 
 ```python
@@ -155,6 +197,7 @@ film's length; its own AGENTS.md explains how. Ask first, it is a separate insta
   board run from 0 to 1, v downwards, and mean the top middle of the paper.
 - **Papers on the board at the same depth.** Overlapping ones flicker. Give the upper one `lift=0.01`.
 - **A shadow that stays behind**, or none: `st.moon_dirty = True` after cards have moved, come or gone.
+- **Text that is not ASCII looks broken** in the output of a tool. `--json` writes it as plain ASCII, the text list as UTF-8.
 - **`film.make` without `layers=`** when events are given needs the recordings. Without them take `layers=sound.generated_layers`.
 - **Sprites too small.** A card that fills the width of the picture needs a sprite about 1000 px wide, or its print is soft.
 - **A card cut out of a photo with a white rectangle around it.** `ink.load` keeps the transparency of a PNG; `paper.cut_out` adds the white
@@ -176,6 +219,6 @@ speech program that the person has ([README](README.md#narration-paperstagevoice
 ## Changing paperstage
 
 The same script must give the same picture as before, unless a changed look was asked for: compare frames before and after. Run
-`python tests/test_tools.py`, `tests/test_portal.py` and `tests/test_music.py`. After a change to a function that films call, run
-`python docs/make_reference.py`. A new set needs a docstring, `build`, `light`, a `CAMERAS` table with `camera` and `move`, and its lamp:
+`python tests/test_tools.py`, `tests/test_portal.py` and `tests/test_music.py`. After a change to a function that films call, or to a set, run
+`python docs/make_reference.py`. A new set needs a docstring, `build`, `light`, a `CAMERAS` table with `camera` and `move`, a `MEASURES` table, and its lamp:
 [how to add one](README.md#adding-your-own-set). No films, recordings, voices or models in this repository.

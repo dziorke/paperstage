@@ -3,16 +3,21 @@
     python docs/make_reference.py            write it
     python docs/make_reference.py --check    only say whether it is up to date (exit code 1 if not)
 
-Names, arguments, defaults and descriptions are read from the source. The units and what comes back are listed below; a new
+Names, arguments, defaults and descriptions are read from the source, the measurements of a set from its MEASURES and
+CAMERAS. The units and what comes back are listed below; a new
 argument, function or missing docstring stops this script, so nothing can be forgotten silently.
 """
 import ast
+import math
 from pathlib import Path
 import re
 import sys
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent / "paperstage"
+sys.path.insert(0, str(HERE.parent))
+
+from paperstage import stage
 
 M, PX, S, DEG, FRAME, RGB, SPRITE, P01, SEED = ("metres", "px", "seconds", "degrees", "frame number", "(r, g, b) 0-255", "sprite", "0 to 1", "whole number")
 POINT, PIC, PATH, TEXT, LIN = "(x, y, z) in metres", "frame", "file", "text", "(r, g, b) linear light, 1 = full"
@@ -38,7 +43,7 @@ UNITS = {
     "overlay.Title.x": PX, "overlay.Title.y": PX, "overlay.Title.size": PX, "overlay.Title.width": PX, "overlay.Title.frame_width": PX,
     "overlay.Title.every": "frames per letter", "overlay.Title.restless": "frames", "overlay.Title.lines": "text or list of texts",
     "overlay.Sticker.x": PX, "overlay.Sticker.y": PX, "overlay.land.u": "frames", "overlay.land.frames": "frames",
-    "captions.ass.y": PX, "film.contact_sheet.frames": "list of frames", "film.contact_sheet.width": PX, "film.contact_sheet.labels": "list of texts",
+    "captions.ass.y": PX, "captions.ass.counts": "words in each group", "film.contact_sheet.frames": "list of frames", "film.contact_sheet.width": PX, "film.contact_sheet.labels": "list of texts",
     "film.read_frames.width": PX, "film.make.picture": "function: frame number -> frame", "film.make.captions": "text from captions.ass",
     "film.make.frames": "number of frames", "ink.noise.w": PX, "checks.layout.margin": "share of the width",
     "lettering.text.color": RGB, "lettering.text.size": PX, "lettering.font.size": PX, "ink.over.x": PX, "ink.over.y": PX, "ink.fit.width": PX,
@@ -62,7 +67,7 @@ UNITS = {
 for _k in ("cx", "cy", "rx", "ry", "x0", "y0", "x1", "y1", "r0", "r1"): UNITS.setdefault(_k, PX)
 for _f in ("index_card", "kraft_tag", "quote_card", "note_card", "speech_bubble", "diary_page"): UNITS[f"props.{_f}.size"] = PX
 for _k in ("aperture max_coc intensity bend curl layers back edge emit trans lit foot_ao foot aniso fill glow additive scale msaa ctx kw pressure clamp keys "
-           "speed t0 aspect source uniforms sides gloss clip_plane read n cols labels crf captions sound layers every accent restless pop weight font rows stops ss "
+           "counts role speed t0 aspect source uniforms sides gloss clip_plane read n cols labels crf captions sound layers every accent restless pop weight font rows stops ss "
            "paint k octaves style point pin text longest first last timing build cut via write plate plate_anim foreground dark max_depth thr plate_frames plate_thr tol "
            "turn_tol diff_tol peak cover_range check log enter shell leak_tol leak_from opening_b portal onwards layer_renderer recorded recordings picker default "
            "pose skis flag poles before after highlight red_rule num kind holes filler S fence sounds A_opening B_exit prints lug ripple broad mesh_step exaggerate cm "
@@ -84,7 +89,7 @@ RETURNS = {
     "ink.to_bytes": FR, "lettering.font": "font", "lock.gpu_lock": "for a `with` block",
     "paper.pen_stroke": "(sprite, x, y)", "paper.pen_ring": "(sprite, x, y)", "paper.print_on": "the sheet",
     "props.hiker_standing": "(sprite, info)", "props.diary_page": "(sprite, info)",
-    "sound.generated_layers": "stems for film.make(layers=)", "sound.render_layers": "stems for film.make(layers=)", "sound.check": NOTHING, "sound.measure": "(LUFS, true peak dBTP)",
+    "sound.generated_layers": "stems for film.make(layers=)", "sound.render_layers": "stems for film.make(layers=)", "sound.check": NOTHING, "sound.measure": "(LUFS, true peak dBTP)", "sound.stems": "(bed, foley)",
     "checks.layout": "list of problems", "checks.video": "(problems, facts)", "words.read_audio": "audio, 16 kHz mono", "words.timing": "the contents of timing.json",
     "passage.transition": "report", "passage.portal": "a Portal for transition(portal=)",
     "sets.build": "dict of the set's cards", "sets.light": NOTHING, "sets.camera": "a Camera", "sets.move": "a function: seconds -> Camera", "sets.lamp": "a Torch", "sets.torch": "a Torch",
@@ -107,7 +112,7 @@ PARTS = [
     ("props", "Drawn props: `props`", "", None),
     ("ink", "Drawing your own sprites: `ink`", "", ["draw", "load", "colour", "linear", "radial", "round_rect", "opaque", "over", "turn", "fit", "trim", "noise", "to_bytes"]),
     ("lettering", "Text: `lettering`", "Fonts: `anton` poster capitals, `cond` condensed, `slab` fat serif, `type` typewriter, `hand` handwriting, `marker` felt pen, `serif_i` italic serif.", ["text", "font"]),
-    ("sound", "Sound: `sound`", "`events` for `film.make` are dicts, each with a `frame` from 0:\n\n- `{\"type\": \"brush\", \"frame\": 40, \"material\": \"paper\"}`: a rustle when a card lands; `paper` or `cloth`, optional `gain_db`\n- `{\"type\": \"bed\", \"frame\": 0, \"set\": \"investigator_desk\"}`: ambience from here on, needs the recordings; names: `BED_LEVELS` in `paperstage/beds.py`; `None` = silence\n- `{\"type\": \"air\", \"frame\": 0, \"speed\": [0.1, 0.2]}`: the camera moving through air, metres per second for each frame, needs the recordings", ["generated_layers", "render_layers", "check", "measure"]),
+    ("sound", "Sound: `sound`", "`events` for `film.make` are dicts, each with a `frame` from 0:\n\n- `{\"type\": \"brush\", \"frame\": 40, \"material\": \"paper\"}`: a rustle when a card lands; `paper` or `cloth`, optional `gain_db`\n- `{\"type\": \"bed\", \"frame\": 0, \"set\": \"investigator_desk\"}`: ambience from here on, needs the recordings; names: `BED_LEVELS` in `paperstage/beds.py`; `None` = silence\n- `{\"type\": \"air\", \"frame\": 0, \"speed\": [0.1, 0.2]}`: the camera moving through air, metres per second for each frame, needs the recordings", ["generated_layers", "render_layers", "stems", "check", "measure"]),
     ("words", "Word times: `words`", "", ["read_audio", "timing"]),
     ("checks", "Checks: `checks`", "", ["layout", "video"]),
     ("passage", "Hidden cuts: `passage`", "A plain cut needs none of this. The rules of a hidden one are in the docstring of `transition` in `paperstage/passage.py`.", ["Shot", "transition", "portal"]),
@@ -172,6 +177,34 @@ def cameras(module):
     return {k.value: [n.value for n in v.keys] for k, v in zip(table.keys, table.values)}
 
 
+def parts(module):
+    """The names under which build() of a set returns its cards."""
+    body = lookup(module.body, "build"); found = []
+    for x in ast.walk(body):
+        if isinstance(x, ast.Assign):
+            for t in x.targets:
+                if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in ("cards", "out"): found.append((x.lineno, t.slice))
+        if isinstance(x, ast.Return) and isinstance(x.value, ast.Call) and getattr(x.value.func, "id", "") == "dict":
+            found += [(x.lineno, ast.Constant(k.arg)) for k in x.value.keywords]
+    names = [n.value if isinstance(n, ast.Constant) else ast.unparse(n)[2:-1] for _, n in sorted(found, key=lambda f: f[0])]
+    if not names: missing.append(f"no names of cards found in {body.name}()")
+    return list(dict.fromkeys(names))
+
+
+def views(place):
+    """Table of a set's cameras: where they stand and how much they show at their target."""
+    out = ["| Camera | From | Looks at | fov | Shows there, m |", "|---|---|---|---|---|"]
+    point = lambda p: "(" + ", ".join(f"{float(v):.2f}" for v in p) + ")"
+    for shape, aspect, word in (("916", 9 / 16, "upright"), ("169", 16 / 9, "wide")):
+        for name, p in place.CAMERAS[shape].items():
+            ends = [{**p, **p["a"]}, {**p, **p["b"]}] if "a" in p else [p]
+            high = [2 * math.dist(e["eye"], e["target"]) * math.tan(math.radians(e["fov"] / 2)) for e in ends]
+            both = lambda texts: " to ".join(dict.fromkeys(texts))
+            out.append(f"| `{name}`, {word} | {both(point(e['eye']) for e in ends)} | {both(point(e['target']) for e in ends)} | {both(format(e['fov'], 'g') for e in ends)} "
+                       f"| {both(f'{h * aspect:.1f} x {h:.1f}' for h in high)} |")
+    return out
+
+
 HEAD = "| Call | Units | Returns | What it is |\n|---|---|---|---|"
 
 
@@ -190,7 +223,10 @@ def build():
         count += len(rows); out += [f"## {title}", ""] + ([text, ""] if text else []) + [HEAD, *rows, ""]
     out += ["## The sets", "", "`place = stage.load_set(\"name\")` gives a module; `place.light(st)` and `cards = place.build(st)` put it on a stage. Each has",
             "`camera(name, st, u=0.0, **kw)`, a preset as a fixed `Camera` (u = 0 to 1 along a move; kw changes eye, target, fov, focus ...),",
-            "and `move(name, st, dur, ease=0.5, clamp=True)`, the move as a function: seconds -> `Camera`. `python -m paperstage.sets.<name>` draws a picture of it.", ""]
+            "and `move(name, st, dur, ease=0.5, clamp=True)`, the move as a function: seconds -> `Camera`. `python -m paperstage.sets.<name>` draws a picture of it.", "",
+            "The measurements are metres: x to the right, y up, z towards the camera. \"Shows there\" is width x height of the picture at the point the camera",
+            "looks at. Any other camera is `stage.Move(dict(eye=, target=, fov=), dict(...), seconds)`. The parts are the names in the dict that `build` returns;",
+            "`st.cards.remove(cards[\"name\"])` leaves one out ([recipe](recipes.md#leave-out-parts-of-a-set)). `{k}` in a name stands for a number; `print(list(cards))` shows them all.", ""]
     for path in sorted((PACKAGE / "sets").glob("*.py")):
         if path.stem == "__init__": continue
         t = tree(path); c = cameras(t); doc = ast.get_docstring(t)
@@ -201,7 +237,10 @@ def build():
         for x in t.body:
             if isinstance(x, ast.FunctionDef) and not x.name.startswith("_") and x.name not in SET_HIDDEN | {"camera", "move"} and f"sets.{x.name}" in RETURNS:
                 out.append(row(path.stem, x.name, x, prefix="sets")); count += 1
-        out.append("")
+        place = stage.load_set(path.stem)
+        if not hasattr(place, "MEASURES"): missing.append(f"sets/{path.name} needs a table MEASURES, {{what: text}}"); continue
+        out += ["", "| Measurement | |", "|---|---|", *(f"| {k} | {v} |" for k, v in place.MEASURES.items()), "", *views(place), "",
+                "Parts: " + ", ".join(f"`{n}`" for n in parts(t)) + ".", ""]
     if missing: raise SystemExit("not complete:\n  " + "\n  ".join(dict.fromkeys(missing)))
     return "\n".join(out), count
 

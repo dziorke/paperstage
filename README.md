@@ -42,7 +42,7 @@ The agent sees single frames. It cannot hear, and it cannot feel whether a movem
 - [What is tested, and what is not](#what-is-tested-and-what-is-not)
 - [Research](#research), [how it was made](#how-it-was-made), [licences](#licences)
 
-More: [instructions for agents](AGENTS.md), [all functions](docs/reference.md).
+More: [instructions for agents](AGENTS.md), [all functions and the measurements of the sets](docs/reference.md), [recipes](docs/recipes.md).
 
 ## Start with an agent
 
@@ -147,7 +147,7 @@ Look at it without rendering, and check the finished file:
 
 ```powershell
 python -m paperstage.stills ..\paperstage\examples\first_film.py --at 0:05
-python -m paperstage.checks out\first_film.mp4 --lufs -26
+python -m paperstage.checks out\first_film.mp4
 ```
 
 The first command writes the frame to `out\stills\first_film_at.png` and prints what is there:
@@ -205,6 +205,7 @@ The pieces you use most:
 or `sound=False`.
 
 All functions with their arguments, units and defaults are in the [reference](docs/reference.md).
+How to turn a card over, hinge a door, fade between two states and leave out parts of a set: [recipes](docs/recipes.md).
 
 ## The sets
 
@@ -283,7 +284,7 @@ python -m paperstage.stills my_film.py --at 0:05,0:07.5
 python -m paperstage.stills out\my_film.mp4 --at 0:05
 ```
 
-Puts frames of a film side by side in one picture, captions included. It runs the script up to `film.make` and draws only the frames you
+Puts frames of a film side by side in one picture, captions included, with the time below each. It runs the script up to `film.make` and draws only the frames you
 ask for.
 
 | Argument | Meaning |
@@ -292,10 +293,11 @@ ask for.
 | `--at` | one or more times; for a script it also lists cards, titles, captions, the spoken word, the sound and what covers what |
 | `--time` | a part of the film, `0:04-0:08` |
 | `--count` | number of frames without `--at`, default 12 |
-| `--out`, `--width` | the picture to write (default in `out\stills`), and the width of each frame in px |
-| `--json` | the list as JSON |
+| `--out`, `--width` | the picture to write (default in `out\stills`: `my_film.png`, with `_at` or `_part` for these options, and `_video` for a finished video), and the width of each frame in px |
+| `--json` | the list as JSON, in plain ASCII |
 
-Give your cards names (`st.card(..., name="photo")`), or the list shows the line of the script that made them. Words after `--` go
+Give your cards names (`st.card(..., name="photo")`), or the list shows the line of the script that made them. `role="background"`
+or `role="hidden"` says that a card may be covered, and it is not warned about. Words after `--` go
 to the script.
 
 ### Word times: `paperstage.words`
@@ -320,7 +322,8 @@ It uses PocketSphinx with its English model, so it is for English.
 
 ### Captions: `paperstage.captions`
 
-Two to four words at a time, the spoken one in yellow. Writes an ASS subtitle file.
+Two to four words at a time, the spoken one in yellow. Writes an ASS subtitle file. In a script, `captions.ass(..., counts=[3, 2, 4])` sets the
+groups by hand.
 
 ```powershell
 python -m paperstage.captions script.txt timing.json captions.ass
@@ -343,8 +346,9 @@ python -m paperstage.checks one.mp4 two.mp4 --lufs -16
 ```
 
 Reports empty frames, a single wrong frame, a picture that stands still for over 4 s, no sound track, sound of a
-different length than the picture, loudness more than 1.5 LU from the target (`--lufs`, default -14) and a true peak of
--1 dBTP or more. It exits with code 1 if anything is wrong. It does not replace watching the film.
+different length than the picture, loudness more than 1.5 LU from the target and a true peak of
+-1 dBTP or more. The target is the one the film was made with, which `film.make` writes into the file; `--lufs` sets another, and files from
+elsewhere are compared with -14. It exits with code 1 if anything is wrong. It does not replace watching the film.
 
 ### Sound for cut clips: `paperstage.sound`
 
@@ -543,7 +547,9 @@ I am not a lawyer and this is no legal advice.
   (CC0 or public domain when fetched in December 2026). Check the page again before you publish.
 - **A speech model.** None is included, and you need one only for narration. The wrapper was written for the
   command-line tool `audiocpp_cli`; [the research note on voices](docs/research/pace-and-voice.md) says which model
-  family we looked at. Read the model's licence yourself before you earn money with it.
+  family we looked at. Read the model's licence yourself before you earn money with it. Example: the voices in my own films come
+  from [Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3). Its community licence (as I read it in December 2026)
+  allows commercial use below a yearly income limit and asks products that use the model to show "Built with Fish Audio".
 - **A reference voice.** Use only a voice you have the right to clone. A public recording is not consent. The donations
   folder of [Kyutai's tts-voices](https://huggingface.co/kyutai/tts-voices) holds volunteers' recordings under CC0.
 - **VoiceFixer**, which restores the high frequencies: `pip install voicefixer` in an environment of its own, and point

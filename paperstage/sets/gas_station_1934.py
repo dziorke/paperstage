@@ -371,6 +371,16 @@ def st_normalize(a):
     a = np.asarray(a, np.float64); return a / np.linalg.norm(a)
 
 
+# where things are, in metres; docs/make_reference.py writes it into the reference
+MEASURES = {
+    "Ground": "y 0, flat",
+    "Station front": f"z {FACADE_Z:g}, x {STATION_X - STATION_W / 2:g} to {STATION_X + STATION_W / 2:g}, {STATION_H:g} m high",
+    "Pumps": f"x {PUMPS[0][0]:g} and {PUMPS[1][0]:g}, z {PUMPS[0][1]:g}, {PUMP_W:g} m wide",
+    "Car": f"middle x {CAR[0]:g}, z {CAR[1]:g}, {CAR_L:g} m long, {CAR_H:g} m high; the ground in front of it is free",
+    "Lamp post": f"x {LAMP_XZ[0]:g}, z {LAMP_XZ[1]:g}",
+}
+
+
 # ------------------------------------------------------------------ camera presets
 CAMERAS = {
     "169": {

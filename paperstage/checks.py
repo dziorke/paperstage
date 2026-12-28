@@ -7,6 +7,7 @@ between two good ones, a picture that stands still, letters past the edge, a tit
 too quiet, too loud or shorter than the picture.
 """
 import argparse
+import re
 import sys
 
 import cv2
@@ -88,11 +89,13 @@ def layout(boxes, size, margin=0.03):
 
 # ---------------------------------------------------------------- file
 def video(path, loudness=None):
-    """All checks on a file: (problems, facts). loudness: the wanted LUFS, default sound.TARGET_I."""
+    """All checks on a file: (problems, facts). loudness: the wanted LUFS; without it the target that film.make wrote
+    into the file, and for other files -14."""
     import av
-    from .sound import TARGET_I, measure
-    loudness = TARGET_I if loudness is None else loudness
+    from .sound import TARGET_I, TARGET_NOTE, measure
     with av.open(str(path)) as source:
+        own = re.search(re.escape(TARGET_NOTE) + r" (-?[\d.]+) LUFS", source.metadata.get("comment", ""))
+        wanted, why = (loudness, "as asked") if loudness is not None else (float(own[1]), "the film's own target") if own else (TARGET_I, "the default")
         track = source.streams.video[0]; fps = round(float(track.average_rate)); size = (track.codec_context.width, track.codec_context.height)
         length = float(track.duration * track.time_base) if track.duration else 0.0
         heard = float(source.streams.audio[0].duration * source.streams.audio[0].time_base) if source.streams.audio else None
@@ -100,16 +103,16 @@ def video(path, loudness=None):
     facts = dict(size=size, fps=fps, seconds=round(length, 2))
     if heard is None: problems.append("no sound track")
     else:
-        lufs, peak = measure(path); facts.update(lufs=lufs, true_peak=peak)
+        lufs, peak = measure(path); facts.update(lufs=lufs, wanted_lufs=wanted, true_peak=peak)
         if abs(heard - length) > 0.1: problems.append(f"sound runs {heard:.2f} s, picture {length:.2f} s")
-        if abs(lufs - loudness) > 1.5: problems.append(f"loudness {lufs} LUFS, wanted {loudness}")
+        if abs(lufs - wanted) > 1.5: problems.append(f"loudness {lufs} LUFS, wanted {wanted:g} ({why})")
         if peak >= -1.0: problems.append(f"true peak {peak} dBTP, wanted below -1")
     return problems, facts
 
 
 def main():
     ap = argparse.ArgumentParser(description="Look for empty, frozen or single wrong frames and for sound out of range.")
-    ap.add_argument("video", nargs="+"); ap.add_argument("--lufs", type=float, help="wanted loudness (default -14)")
+    ap.add_argument("video", nargs="+"); ap.add_argument("--lufs", type=float, help="wanted loudness (default: the target the film was made with, for other files -14)")
     a = ap.parse_args(); bad = 0
     for path in a.video:
         problems, facts = video(path, a.lufs); bad += bool(problems)

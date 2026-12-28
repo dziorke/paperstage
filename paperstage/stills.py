@@ -9,8 +9,12 @@
 It runs the script up to its first film.make(...), takes picture(f) from there and draws only the wanted frames, with the
 captions burned in. No video is written. picture(f) must depend on f alone, not on the frames before it.
 
+The picture of a script is out/stills/film.png (film_at.png, film_part.png), that of a finished video film_video.png
+(film_video_at.png, film_video_part.png). The times stand in a strip below each frame, not in the frame.
+
 The list for --at names everything the script put up: its place in px, how much of it can be seen and what hides it. Give
 cards a name (st.card(..., name="photo")); without one the list shows the line of the script that made them.
+What is covered on purpose raises no warning with st.card(..., role="background") or role="hidden".
 Words after `--` go to the script:  python -m paperstage.stills film.py --at 0:05 -- --music track.wav
 """
 import argparse
@@ -25,7 +29,7 @@ import tempfile
 
 import numpy as np
 
-from . import captions, checks, film, overlay, settings, stage
+from . import captions, checks, film, overlay, settings, sound, stage
 
 SEEN_ENOUGH = 0.90                   # visible share below which the list says what hides a card
 BRIGHT = np.ones(1, np.float32)
@@ -119,7 +123,7 @@ def on_stage(st, args):
             alone = _seen(st, c, args)                                          # the card without anything in front of it
             st.cards[:] = everything; st.meshes, st.snow_obj = meshes, snow
             if not alone.any(): continue
-            row = {"kind": "card", "name": _label(c), "box": _box(alone, st.scale), "share": round(float(alone.mean()), 3),
+            row = {"kind": "card", "name": _label(c), "role": c.role, "box": _box(alone, st.scale), "share": round(float(alone.mean()), 3),
                    "visible": round(min(1.0, float(seen.sum() / alone.sum())), 2), "hidden_by": [], "_mask": alone}
             if row["visible"] < SEEN_ENOUGH:
                 hidden = alone & ~seen
@@ -134,6 +138,18 @@ def _inside(box, shape, scale):
     return m
 
 
+def own_layers(plan, f):
+    """A line about the script's own layers= function: how loud its stems are within half a second of frame f."""
+    layers, fps = plan["layers"], plan["fps"]
+    if layers in (None, sound.generated_layers, sound.render_layers): return []
+    if "stems" not in plan: plan["stems"] = sound.stems(layers, plan["frames"], fps, plan["events"])
+    a, b = max(0, round((f / fps - 0.5) * sound.RATE)), round((f / fps + 0.5) * sound.RATE); said = []
+    for what, data in zip(("bed", "foley"), plan["stems"]):
+        level = float(np.sqrt(np.mean(np.square(data[a:b], dtype=np.float64))))
+        said.append(f"{what} {20 * np.log10(level):.0f} dB" if level > 1e-5 else f"{what} silent")
+    return [f"own sounds from {getattr(layers, '__name__', type(layers).__name__)}(): {', '.join(said)} (the whole mix is then set to {plan['loudness']:g} LUFS)"]
+
+
 def sounding(plan, f):
     """Lines about what is heard at frame f."""
     fps, t, out = plan["fps"], f / plan["fps"], []
@@ -144,7 +160,7 @@ def sounding(plan, f):
             if e["type"] != "bed" and abs(e["frame"] - f) <= 0.5 * fps]
     if plan["voice"] is not None: out.append(f"voice {Path(plan['voice']).name} at its time {clock(t + plan['voice_start'])}")
     if plan["music"] is not None: out.append(f"music {Path(plan['music']).name} at its time {clock(t)}")
-    return out
+    return out + own_layers(plan, f)
 
 
 def examine(plan, f):
@@ -167,10 +183,10 @@ def examine(plan, f):
         if said and mask.any():
             rows.append({"kind": "captions", "name": said["line"], "box": _box(mask, scale), "_mask": _inside(_box(mask, scale), (h, w), scale)})
     for r in rows:
-        if r["kind"] == "card" and r["visible"] < SEEN_ENOUGH: warn.append(f"{r['name']}: only {r['visible']:.0%} can be seen, hidden by {', '.join(r['hidden_by'])}")
+        if r["kind"] == "card" and not r["role"] and r["visible"] < SEEN_ENOUGH: warn.append(f"{r['name']}: only {r['visible']:.0%} can be seen, hidden by {', '.join(r['hidden_by'])}")
     flat = [r for r in rows if r["kind"] != "card"]
     for i, a in enumerate(flat):
-        for b in rows[:len(rows) - len(flat)] + flat[:i]:
+        for b in [r for r in rows if r["kind"] == "card" and r["role"] != "background"] + flat[:i]:
             both = float((a["_mask"] & b["_mask"]).sum()) / max(1, b["_mask"].sum())
             if both > 0.05: warn.append(f"{a['kind']} {a['name']!r} lies over {both:.0%} of {b['name']!r}")
     for r in rows: del r["_mask"]
@@ -204,7 +220,7 @@ def show(r):
     """The list for one time as text."""
     print(f"\n{r['time']} (frame {r['frame']})")
     for x in r["on_screen"]:
-        extra = f", {x['share']:.0%} of the picture, {x['visible']:.0%} of it visible" if x["kind"] == "card" else ""
+        extra = f", {x['share']:.0%} of the picture, {x['visible']:.0%} of it visible{' (' + x['role'] + ')' if x['role'] else ''}" if x["kind"] == "card" else ""
         print(f"  {x['kind']:<9}{x['name']}  x {x['box'][0]}-{x['box'][2]}, y {x['box'][1]}-{x['box'][3]}{extra}")
     if not r["on_screen"]: print("  nothing from the script, only the set")
     if r["spoken"]: print(f"  spoken   {r['spoken']['word']}")
@@ -213,6 +229,7 @@ def show(r):
 
 
 def main():
+    if not sys.stdout.isatty(): sys.stdout.reconfigure(encoding="utf-8")         # a Windows pipe would get an old code page
     argv, rest = sys.argv[1:], []
     if "--" in argv: i = argv.index("--"); argv, rest = argv[:i], argv[i + 1:]
     ap = argparse.ArgumentParser(prog="python -m paperstage.stills", description="Look at frames of a film without rendering all of it.")
@@ -220,13 +237,14 @@ def main():
     ap.add_argument("--at", help="times, e.g. 0:05 or 0:05,0:07.5; also lists what is there")
     ap.add_argument("--time", help="a part, e.g. 0:04-0:08")
     ap.add_argument("--count", type=int, default=12, help="number of frames without --at (default 12)")
-    ap.add_argument("--out", help="the picture (default out/stills/<film>.png, or <film>_at.png with --at)")
+    ap.add_argument("--out", help="the picture (default out/stills/<film>.png, <film>_at.png with --at, <film>_video.png for a finished video)")
     ap.add_argument("--width", type=int, help="width of each frame in the picture, px")
     ap.add_argument("--json", action="store_true", help="print the result as JSON")
     a = ap.parse_args(argv); source = Path(a.film)
     if a.at and a.time: ap.error("use --at or --time, not both")
     if not source.is_file(): raise SystemExit(f"there is no file {source.resolve()}")
-    out = Path(a.out or Path("out/stills") / f"{source.stem}{'_at' if a.at else '_part' if a.time else ''}.png")
+    kind = ("" if source.suffix == ".py" else "_video") + ("_at" if a.at else "_part" if a.time else "")
+    out = Path(a.out or Path("out/stills") / f"{source.stem}{kind}.png")
     frames, facts = [], []
 
     if source.suffix == ".py":
@@ -249,7 +267,7 @@ def main():
         found = {f: frame for f, frame in enumerate(film.read_frames(source)) if f in set(want)}
         frames = [found[f] for f in want if f in found]; facts = [{"time": clock(f / fps), "frame": f} for f in want if f in found]
     save(frames, [r["time"] for r in facts], out, a.width)
-    if a.json: print(json.dumps({"picture": str(out), "frames": facts}, indent=1, ensure_ascii=False))
+    if a.json: print(json.dumps({"picture": str(out), "frames": facts}, indent=1))              # plain ASCII: curly quotes as \u201c
     else:
         if a.at and source.suffix == ".py":
             for r in facts: show(r)

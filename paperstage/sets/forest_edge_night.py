@@ -337,6 +337,16 @@ def st_normalize(a):
     a = np.asarray(a, np.float64); return a / np.linalg.norm(a)
 
 
+# where things are, in metres; docs/make_reference.py writes it into the reference
+MEASURES = {
+    "Ground": f"snow, about y = {SLOPE:g} * -z; `st.snow.height(x, z)` gives it exactly, and a card without `y=` stands on it",
+    "Snow floor": f"x {EXTENT[0]:g} to {EXTENT[1]:g}, z {EXTENT[2]:g} to {EXTENT[3]:g}",
+    "Place for story things": f"around x {STAGE_CENTRE[0]:g}, z {STAGE_CENTRE[1]:g} and nearer to the camera",
+    "Campfire": f"x {FIRE[0]:g}, z {FIRE[1]:g}",
+    "Cedar": f"trunk at x {CEDAR[0]:g}, z {CEDAR[1]:g}, {CEDAR_W:g} m wide",
+}
+
+
 # ------------------------------------------------------------------ camera presets
 # Static presets: eye, target, fov. Moves: "a" = start, "b" = end (see move()).
 CAMERAS = {

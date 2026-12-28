@@ -22,6 +22,8 @@ from . import captions as subtitles, settings
 
 looker = None            # stills.py puts a function here: it gets make()'s arguments instead of a film being made
 
+LABEL_PX = 34            # height of the strip with the label below a frame of a contact sheet
+
 
 class Encoder:
     """Writes RGB frames to an H.264 file; `captions` (ASS text) are burned in on the way, so the picture is encoded once.
@@ -62,12 +64,13 @@ def make(path, frames, picture, *, fps=30, crf=18, captions=None, events=(), voi
          layers=None, loudness=-14, music=None, music_lufs=-28):
     """Render frames 0..frames-1 with picture(f), burn captions, mix the sound. events: see sound.py; voice_start: where in
     the recording the video begins, s. layers: what makes the sound stems, default sound.render_layers (needs the
-    recordings), sound.generated_layers needs none; loudness: target in LUFS;
+    recordings), sound.generated_layers needs none, or your own function (see sound.stems); loudness: target in LUFS,
+    also written into the file, where paperstage.checks finds it;
     music: an audio file mixed under the voice, set to music_lufs (see sound.mux).
     Returns (LUFS, true peak dBTP), or None without sound."""
     if looker is not None:
         return looker(path=path, frames=frames, picture=picture, fps=fps, captions=captions, events=list(events), voice=voice,
-                      voice_start=voice_start, sound=sound, music=music)
+                      voice_start=voice_start, sound=sound, music=music, layers=layers, loudness=loudness)
     if frames < 1: raise ValueError(f"a film needs at least one frame, got {frames}")
     settings.ffmpeg()
     if sound:
@@ -86,12 +89,14 @@ def make(path, frames, picture, *, fps=30, crf=18, captions=None, events=(), voi
 
 
 def contact_sheet(frames, path, cols=3, width=640, labels=None):
-    """Frames side by side in one picture, each `width` px wide."""
+    """Frames side by side in one picture, each `width` px wide. labels: one text per frame, in a strip below it."""
     cells = []
     for i, frame in enumerate(frames):
         cell = cv2.resize(frame, (width, round(frame.shape[0] * width / frame.shape[1])), interpolation=cv2.INTER_AREA)
         if labels:
-            for colour, thick in ((0, 0, 0), 5), ((255, 255, 255), 2): cv2.putText(cell, str(labels[i]), (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, thick, cv2.LINE_AA)
+            strip = np.full((LABEL_PX, width, 3), 24, np.uint8)
+            cv2.putText(strip, str(labels[i]), (10, LABEL_PX - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+            cell = np.vstack([cell, strip])
         cells.append(cell)
     cells += [np.zeros_like(cells[0])] * (-len(cells) % cols)
     grid = np.vstack([np.hstack(cells[i:i + cols]) for i in range(0, len(cells), cols)])

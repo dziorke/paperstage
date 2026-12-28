@@ -99,7 +99,8 @@ def build():
 def main():
     music = sys.argv[sys.argv.index("--music") + 1] if "--music" in sys.argv else None
     OUT.mkdir(exist_ok=True)
-    text = captions.ass([w for w, _ in WORDS], [t for _, t in WORDS], size=SIZE, y=1350)
+    text = captions.ass([w for w, _ in WORDS], [t for _, t in WORDS], size=SIZE, y=1350,
+                        counts=[4, 2, 4, 3, 4, 1])           # words shown together; "too." stands alone on purpose
     with lock.gpu_lock("first_film"):                            # one render at a time on this computer
         st, picture = build()
         print("rendering on", st.ctx.info["GL_RENDERER"])

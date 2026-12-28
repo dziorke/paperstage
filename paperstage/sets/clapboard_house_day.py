@@ -305,6 +305,17 @@ def light(st):
     st.mist_k = 0.0; st.beam = 0.0; st.exposure = 1.05
 
 
+# where things are, in metres; docs/make_reference.py writes it into the reference
+MEASURES = {
+    "Ground": "y 0, flat",
+    "House front": f"z {FACADE_Z:g}, x {-HOUSE_W / 2:g} to {HOUSE_W / 2:g}; walls {WALL_H:g} m high, ridge {RIDGE_H:g} m",
+    "Front door": f"middle x {DOOR_X:g}, {DOOR_W:g} x {DOOR_H:g} m, its sill at y {BASE_H:g}; three steps in front of it",
+    "Left side wall": f"x {LEFT:g}, z {FACADE_Z:g} back to {FACADE_Z - DEPTH:g}",
+    "Side door": f"middle z {SIDE_Z:g}, {SIDE_W:g} x {SIDE_H:g} m, its sill at y {BASE_H:g}; the hinge of `cards['screen']` is at z {SIDE_Z - SIDE_W / 2:.2f}",
+    "Fence": f"z {FENCE_Z:g}; the sidewalk and the street are in front of it",
+}
+
+
 CAMERAS = {
     "169": {"wide": dict(eye=(-3.2, 1.8, 10.5), target=(-1.0, 3.2, -3.0), fov=46.0)},
     "916": {

@@ -48,25 +48,32 @@ def _colour(rgb):
 
 
 def groups(tokens, longest=4):
-    """Word numbers in groups of two to four; a group ends at punctuation, and always at the end of a sentence."""
+    """Word numbers in groups of two to four; a group ends at punctuation, and always at the end of a sentence. A sentence
+    does not leave its last word alone: five words become three and two."""
+    ends = [bool(re.search(r"[.?!][\"'\u201d\u2019)]*$", t)) for t in tokens]
+    if ends: ends[-1] = True
     out, group = [], []
     for i, token in enumerate(tokens):
         group.append(i)
-        sentence = re.search(r"[.?!][\"'\u201d\u2019)]*$", token)
-        if len(group) >= longest or sentence or (len(group) >= 2 and re.search(r"[,:;]$", token)):
+        full = len(group) >= longest or (len(group) == longest - 1 >= 2 and ends[i:i + 3] == [False, False, True])
+        if full or ends[i] or (len(group) >= 2 and re.search(r"[,:;]$", token)):
             out.append(group); group = []
     return out + [group] if group else out
 
 
-def ass(tokens, times, size=(1080, 1920), y=None, letters=None, hold=HOLD):
+def ass(tokens, times, size=(1080, 1920), y=None, letters=None, hold=HOLD, counts=None):
     """The subtitle file as text. tokens: words as shown; times: their starts in s on the video's clock.
-    y: middle of the line, px; letters: font size, px. Defaults sit below the middle of the frame."""
+    y: middle of the line, px; letters: font size, px. Defaults sit below the middle of the frame. counts: how many words
+    are shown together, e.g. [3, 2, 4]; by default two to four, by the punctuation."""
     if len(tokens) != len(times): raise ValueError(f"{len(tokens)} words but {len(times)} times: run paperstage.words again")
     w, h = size; short = min(w, h)
     y = round(h * (0.615 if h > w else 0.86)) if y is None else y
     letters = short * 0.080 if letters is None else letters
     out = [HEAD.format(w=w, h=h, size=letters, outline=letters * 0.08, shadow=letters * 0.035)]
-    blocks = groups(tokens)
+    if counts is None: blocks = groups(tokens)
+    else:
+        if sum(counts) != len(tokens) or min(counts, default=1) < 1: raise ValueError(f"counts {list(counts)} make {sum(counts)} words, there are {len(tokens)}")
+        ends = [sum(counts[:k + 1]) for k in range(len(counts))]; blocks = [list(range(b - n, b)) for b, n in zip(ends, counts)]
     for n, block in enumerate(blocks):
         last = times[block[-1]] + hold
         until = min(last, times[blocks[n + 1][0]]) if n + 1 < len(blocks) else last

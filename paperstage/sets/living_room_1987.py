@@ -371,6 +371,17 @@ def st_normalize(a):
     a = np.asarray(a, np.float64); return a / np.linalg.norm(a)
 
 
+# where things are, in metres; docs/make_reference.py writes it into the reference
+MEASURES = {
+    "Floor and wall": f"y 0; wall at z {WALL_Z:g}",
+    "Television": f"front z {TV_Z:g}, x {-TV_W / 2:g} to {TV_W / 2:g}, top at y {TV_H:g}",
+    "Its screen": f"middle ({SCREEN_C[0]:.2f}, {SCREEN_C[1]:.2f}, {SCREEN_C[2]:.2f}), {SCREEN_W:.2f} x {(SCREEN_PX[3] - SCREEN_PX[1]) / 1000:.2f} m",
+    "Side table with the lamp": f"middle x {TABLE_X:g}, z {WALL_Z + 0.35:.2f}",
+    "Plant": f"x {PLANT_X:g}, z {WALL_Z + 0.40:.2f}",
+    "Sofa": f"middle x {SOFA_X:g}, z {SOFA_Z:g}; free floor between it and the television",
+}
+
+
 # ------------------------------------------------------------------ camera presets
 SC = tuple(float(v) for v in SCREEN_C)
 CAMERAS = {

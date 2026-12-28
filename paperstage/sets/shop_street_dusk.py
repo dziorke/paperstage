@@ -307,6 +307,16 @@ def st_normalize(a):
     a = np.asarray(a, np.float64); return a / np.linalg.norm(a)
 
 
+# where things are, in metres; docs/make_reference.py writes it into the reference
+MEASURES = {
+    "Street": f"y 0, z {FAR_KERB:g} to {NEAR_KERB:g}",
+    "Sidewalks": f"y 0.1; the near one from z {NEAR_KERB:g} towards the camera, the far one z {FACADE_Z:g} to {FAR_KERB:g}",
+    "Shop fronts": f"z {FACADE_Z:g}, each {SHOP_W:g} m wide, middles at x {', '.join(f'{x:g}' for x in SHOP_XS)}; the clothes shop is the one at x {SHOP_XS[WINDOW_SHOP]:g}",
+    "Bus": f"middle x {BUS_XZ[0]:g}, z {BUS_XZ[1]:g}",
+    "Street lamp": f"x {LAMP_XZ[0]:g}, z {LAMP_XZ[1]:g}",
+}
+
+
 # ------------------------------------------------------------------ camera presets
 CAMERAS = {
     "169": {

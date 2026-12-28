@@ -636,14 +636,16 @@ class Card:
     def __init__(self, st, sprite, x, z, width, y=None, yaw=0.0, tilt=0.0, roll=0.0, bend=0.03, curl=0.0, sink=0.02,
                  thick=0.008, layers=6, back=(0.86, 0.84, 0.79), edge=(0.95, 0.94, 0.90), emit=0.0, trans=0.15,
                  lit=1.0, foot_ao=1.0, shadow=True, foot=True, aniso=8.0, fill=1.0, glow=None, glow_col=(0.0, 0.0, 0.0),
-                 additive=False, name=None):
+                 additive=False, name=None, role=None):
         """fill: scale of the stage's cool fill light on this card. glow: optional float mask (any size, same aspect
         as the sprite, 0..1) added as emission glow_col (linear) on the printed front, e.g. moonlight through cuts.
         additive: the card is light, not paper (flames): its print (colour x emit, soft alpha) is blended over the
         scene after the opaque cards, premultiplied-over, depth-tested but writing no depth; no paper body, no
         lighting, edges faded. (Pure additive washes a flame to white over bright snow; over keeps its colour.)
-        name: what stills.py calls it."""
-        self.name, self.origin = name, _origin()
+        name: what stills.py calls it. role: what is meant, so that stills.py does not warn: "background" = other
+        things may lie over it, "hidden" = it is covered on purpose."""
+        if role not in (None, "background", "hidden"): raise ValueError(f"role {role!r}: use \"background\", \"hidden\" or None")
+        self.name, self.role, self.origin = name, role, _origin()
         self.st = st; h, w = sprite.shape[:2]; self.additive = additive
         self.size = (float(width), float(width) * h / w)
         self.bend, self.curl, self.thick, self.layers = bend, curl, thick, layers
