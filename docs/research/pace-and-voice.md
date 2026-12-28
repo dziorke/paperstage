@@ -26,7 +26,7 @@ We could not collect competitor Shorts captions (the server rate-limited us), so
 
 ## Choosing a voice to clone
 
-- We use a donated voice from [Kyutai's tts-voices](https://huggingface.co/datasets/kyutai/tts-voices). Its donations folder is CC0 and was given with consent to cloning. *Published data.*
+- We use a donated voice from [Kyutai's tts-voices](https://huggingface.co/kyutai/tts-voices). Its donations folder is CC0 and was given with consent to cloning. *Published data.*
 - LibriVox recordings are public domain, but that [is not consent to clone the reader](https://www.voiceproductions.com/en/news/ai-voices-are-built-on-stolen-data). Sets derived from it, such as [LibriTTS-R](http://www.openslr.org/141/), carry the same question. *One creator's opinion* on the ethics and legal risk.
 - Some well-known sets forbid commercial use, for example [EARS](https://huggingface.co/datasets/philgzl/ears) and [Expresso](https://huggingface.co/datasets/ylacombe/expresso). *Published data.*
 - Cloning from a synthetic clip can copy and amplify its artefacts. Use a clean recording of a real person. *One creator's opinion* ([XportStudio](https://xportstudio.com/blog/seed-vc-vs-rvc)).

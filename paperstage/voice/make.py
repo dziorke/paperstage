@@ -24,10 +24,12 @@ The process is pinned to 6 cores (--affinity, Windows only); children inherit it
 import argparse, ctypes, hashlib, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
+from .. import settings
 from ..lock import gpu_lock
 
 HERE = Path(__file__).parent
 CONFIG = {}
+KEYS = ("cli", "family", "model", "reference", "restorer_python")
 STYLE = "[energetic documentary narrator, upbeat pace]"
 TEMPERATURE, TOP_P = "0.85", "0.92"
 PER_LINE_OVER = 20      # scripts longer than this are generated line by line
@@ -43,9 +45,25 @@ def run(cmd, **kw):
 
 
 def duration(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True)
+    r = subprocess.run([settings.ffmpeg("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path], capture_output=True, text=True)
     try: return float(r.stdout.strip())
     except ValueError: return 0.0
+
+
+def read_config(path):
+    """voice.json as a dict, relative paths resolved against its folder; stops with a list of everything that is missing."""
+    path = Path(path)
+    if not path.is_file():
+        raise SystemExit(f"there is no {path.resolve()}\n  Next: write it as shown in the README, section \"Narration\". You bring the speech program, its model,\n"
+                         "  a reference voice and VoiceFixer yourself; or record vo.mp3 and go on with python -m paperstage.words.")
+    data = json.loads(path.read_text(encoding="utf-8-sig")); lost = [k for k in KEYS if not data.get(k)]
+    if lost: raise SystemExit(f"{path}: these entries are missing: {', '.join(lost)}")
+    for k in ("model", "reference"): data[k] = str(path.resolve().parent / data[k])
+    for k in ("cli", "restorer_python"): data[k] = shutil.which(data[k]) or str(path.resolve().parent / data[k])
+    files = [data["cli"], data["model"], data["reference"] + ".wav", data["reference"] + ".txt", data["restorer_python"]]
+    lost = [f for f in files if not os.path.isfile(f)]
+    if lost: raise SystemExit(f"{path}: these files do not exist:\n  " + "\n  ".join(lost))
+    return data
 
 
 def model_sha():
@@ -191,7 +209,7 @@ def main():
     ap.add_argument("--verify-model", action="store_true", help="hash the model file again even if it looks unchanged")
     a = ap.parse_args()
     if a.keep_timing and a.from_step < 3: ap.error("--keep-timing requires --from-step 3")
-    CONFIG.update(json.loads(Path(a.config).read_text(encoding="utf-8")))
+    CONFIG.update(read_config(a.config))
     pin(a.affinity)
     with gpu_lock("voice"): build(a)
 

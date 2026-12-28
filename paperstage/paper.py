@@ -81,6 +81,7 @@ def tag(words, size=56, color=YELLOW, ink_color=BLACK, font="cond", weight=500, 
 
 
 def dark_tag(words, size=56, **kw):
+    """The same strip in black with white letters."""
     return tag(words, size, color=BLACK, ink_color=WHITE, **kw)
 
 

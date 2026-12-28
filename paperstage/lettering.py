@@ -19,6 +19,8 @@ FONTS = {
 
 @lru_cache(maxsize=256)
 def font(name, size, weight=None):
+    """A font from FONTS; size in px, weight only for cond and hand."""
+    if name not in FONTS: raise ValueError(f"there is no font {name!r}; there are {', '.join(FONTS)}")
     f = ImageFont.truetype(str(FONT_DIR / FONTS[name]), max(1, round(size)))
     if weight is not None: f.set_variation_by_axes([weight])
     return f

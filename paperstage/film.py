@@ -7,7 +7,7 @@
     with lock.gpu_lock():
         film.make("out.mp4", 150, picture, captions=captions.ass(tokens, times), events=events, voice="vo.mp3")
 
-ffmpeg must be on PATH.
+ffmpeg must be on the PATH or named in the settings (settings.py).
 """
 import contextlib
 import os
@@ -18,7 +18,9 @@ import tempfile
 import cv2
 import numpy as np
 
-from . import captions as subtitles
+from . import captions as subtitles, settings
+
+looker = None            # stills.py puts a function here: it gets make()'s arguments instead of a film being made
 
 
 class Encoder:
@@ -31,7 +33,7 @@ class Encoder:
         self.tmp = tempfile.TemporaryDirectory()
         look = ["-vf", ",".join(["format=rgb24"] + ([subtitles.prepare(captions, self.tmp.name)] if captions else []) + [subtitles.HD_COLOUR])]
         self.log = open(Path(self.tmp.name) / "ffmpeg.log", "w+", encoding="utf-8", errors="replace")
-        self.p = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % self.size, "-r", str(fps),
+        self.p = subprocess.Popen([settings.ffmpeg(), "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % self.size, "-r", str(fps),
                                    "-i", "-", *look, "-an", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-threads", str(threads),
                                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(self.part)],
                                   stdin=subprocess.PIPE, stderr=self.log, cwd=self.tmp.name)
@@ -63,6 +65,14 @@ def make(path, frames, picture, *, fps=30, crf=18, captions=None, events=(), voi
     recordings), sound.generated_layers needs none; loudness: target in LUFS;
     music: an audio file mixed under the voice, set to music_lufs (see sound.mux).
     Returns (LUFS, true peak dBTP), or None without sound."""
+    if looker is not None:
+        return looker(path=path, frames=frames, picture=picture, fps=fps, captions=captions, events=list(events), voice=voice,
+                      voice_start=voice_start, sound=sound, music=music)
+    if frames < 1: raise ValueError(f"a film needs at least one frame, got {frames}")
+    settings.ffmpeg()
+    if sound:
+        from . import sound as sounds
+        sounds.check(frames, events, voice, music, recorded=layers in (None, sounds.render_layers))
     path = Path(path); first = picture(0); size = (first.shape[1], first.shape[0])
     silent = path.with_name(path.stem + ".silent.mp4") if sound else path
     with Encoder(silent, size, fps, crf, captions) as out:
@@ -80,7 +90,8 @@ def contact_sheet(frames, path, cols=3, width=640, labels=None):
     cells = []
     for i, frame in enumerate(frames):
         cell = cv2.resize(frame, (width, round(frame.shape[0] * width / frame.shape[1])), interpolation=cv2.INTER_AREA)
-        if labels: cv2.putText(cell, str(labels[i]), (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+        if labels:
+            for colour, thick in ((0, 0, 0), 5), ((255, 255, 255), 2): cv2.putText(cell, str(labels[i]), (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, thick, cv2.LINE_AA)
         cells.append(cell)
     cells += [np.zeros_like(cells[0])] * (-len(cells) % cols)
     grid = np.vstack([np.hstack(cells[i:i + cols]) for i in range(0, len(cells), cols)])

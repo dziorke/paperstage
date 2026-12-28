@@ -26,6 +26,8 @@ import subprocess
 
 import numpy as np
 
+from . import settings
+
 RATE = 16_000
 STEP = 0.01                       # the recogniser's frame, s
 FPS = 30
@@ -228,7 +230,9 @@ def cut_points(parts, heard, silent):
 
 # ---------------------------------------------------------------- everything together
 def read_audio(path):
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+    """A recording as the samples that timing() wants; anything ffmpeg reads."""
+    if not Path(path).is_file(): raise FileNotFoundError(f"there is no recording {Path(path).resolve()}")
+    raw = subprocess.run([settings.ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, "<f4")
 
@@ -243,7 +247,7 @@ def time_words(samples, text, sounds=None):
     heard = ear.listen(samples)
     where = match(parts, [h[0] for h in heard])
     agree = sum(j >= 0 and parts[i] == heard[j][0] for i, j in enumerate(where)) / len(parts)
-    if agree < 0.25: raise ValueError(f"only {agree:.0%} of the script was heard: is this the right recording?")
+    if agree < 0.25: raise ValueError(f"only {agree:.0%} of the script was heard: is this the right recording, in English, and the script exactly as spoken?")
     cuts = [(0, 0.0)] + cut_points(parts, heard, silent) + [(len(parts), len(samples) / RATE)]
     spans, failed = [None] * len(parts), []
     k = 0

@@ -33,14 +33,13 @@ For a contiguous narration excerpt, run `python -m paperstage.sound edit.json ou
 The edit lists `fps`, `voice`, `voice_frame`, and `clips`, each with `path`,
 source `first` frame, number of `frames` to use, and optional `sound_events`
 on the source clip's frame clock. Paths are relative to the edit JSON.
-FFmpeg must be on PATH or set via FFMPEG. Recorded beds span the full timeline.
+FFmpeg must be on PATH or named in the settings. Recorded beds span the full timeline.
 See SOUNDS.md for the ambience and foley recordings and their licences.
 """
 
 import argparse
 from functools import lru_cache
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -48,7 +47,7 @@ import tempfile
 
 import numpy as np
 
-from . import beds as recorded_beds
+from . import beds as recorded_beds, settings
 
 RATE = recorded_beds.RATE
 BED_LEVELS = recorded_beds.BED_LEVELS
@@ -272,7 +271,7 @@ def generated_layers(frames, fps, events, seed=7):
 
 
 def _ffmpeg(*args, level="error"):
-    command = [os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", level,
+    command = [settings.ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", level,
                "-y", *map(str, args)]
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode:
@@ -290,6 +289,30 @@ def measure(path):
     if not integrated or not peak:
         raise RuntimeError(f"could not read ebur128 summary:\n{summary}")
     return float(integrated[1]), float(peak[1])
+
+
+def check(frames, events=(), voice=None, music=None, recorded=True):
+    """Stops with an explanation if a mix cannot work, before a long render. recorded: the stems come from render_layers,
+    which needs the recordings of the events."""
+    for what, path in (("voice", voice), ("music", music)):
+        if path is not None and not Path(path).is_file():
+            raise FileNotFoundError(f"{what}: there is no file {Path(path).resolve()}")
+    for e in events:
+        if e.get("type") not in ("bed", "brush", "air"):
+            raise ValueError(f"unknown sound event {e}: \"type\" must be bed, brush or air")
+        if not 0 <= e.get("frame", -1) < frames:
+            raise ValueError(f"sound event {e} needs a \"frame\" from 0 to {frames - 1}")
+        if e["type"] == "brush" and e.get("material") not in ("paper", "cloth"):
+            raise ValueError(f"sound event {e}: \"material\" must be paper or cloth")
+        if e["type"] == "bed" and e.get("set") is not None:
+            lost = recorded_beds.missing(e["set"])
+            if recorded and lost:
+                raise settings.no_recording(", ".join(lost) + f" (for the ambience {e['set']})")
+    if recorded:
+        from .foley import POOLS
+        for pool in {e["material"] for e in events if e["type"] == "brush"}:
+            if not any(True for pattern in POOLS[pool][0] for _ in settings.sounds().glob(pattern)):
+                raise settings.no_recording(f"the pool {pool!r} ({', '.join(POOLS[pool][0])}) is empty")
 
 
 def mux(video, output, frames, fps, events, voice=None, voice_start=0, *, layer_renderer=None, loudness=TARGET_I,

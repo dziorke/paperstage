@@ -255,15 +255,14 @@ def aspect_key(st): return "916" if st.H > st.W else "169"
 
 def camera(name, st, u=0.0, **kw):
     """A preset as one Camera; for a move, u = 0..1 along it. kw overrides (eye, target, fov, focus, ...)."""
-    p = CAMERAS[aspect_key(st)][name]
-    a, b = (p["a"], p["b"]) if "a" in p else (p, p)
+    a, b = R.preset(CAMERAS, st, name)
     return R.Move({**a, **kw}, {**b, **kw}, 1.0, ease=0.0).at(u)
 
 
 def move(name, st, dur, ease=0.5, clamp=True):
     """A move preset as t -> Camera over dur seconds (ease 0 = constant speed, e.g. into a transition)."""
-    p = CAMERAS[aspect_key(st)][name]
-    return R.Move(p["a"], p["b"], dur, ease=ease, clamp=clamp)
+    a, b = R.preset(CAMERAS, st, name)
+    return R.Move(a, b, dur, ease=ease, clamp=clamp)
 
 
 # ------------------------------------------------------------------ preview

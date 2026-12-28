@@ -4,7 +4,7 @@ Cards made from any sprite (see ink.py) stand in depth. A distant light (moon or
 with soft shadow maps that sharpen towards the contact. A camera with shallow depth of field films them, thin mist can
 hang in the distance, and grade.py's plates finish the picture.
 
-    st = Stage()                                # design size from FRAME (1920x1080 default, 1080x1920 upright), SCALE = pixels per unit
+    st = Stage()                                # design size: size=(1080, 1920) or the setting `frame`
     st.add_snow(prints=[...])                   # optional ground with footprints
     c = st.card(sprite, x, z, width, yaw=10)    # any sprite -> a paper card
     st.tube(points, radius, color)              # e.g. a red string; st.sphere(...) for pins
@@ -12,10 +12,14 @@ hang in the distance, and grade.py's plates finish the picture.
 
 Render inside `with lock.gpu_lock():` when other jobs may use the graphics card.
 """
-import importlib, os, math, time
+import importlib, math, sys, time
+from pathlib import Path as File
 import numpy as np, moderngl
 
-from . import grade
+from . import grade, settings
+
+WATCH = None              # stills.py puts a list here: every stage that renders is noted in it
+SETS = File(__file__).resolve().parent / "sets"
 
 
 # ================================================================== small math
@@ -44,17 +48,27 @@ def look_at(eye, target, up=(0, 1, 0)):
 
 
 def rot_x(a):
+    """Rotation about the x axis (tips forwards and back)."""
     c, s = math.cos(a), math.sin(a); m = np.eye(4); m[1, 1] = c; m[1, 2] = -s; m[2, 1] = s; m[2, 2] = c; return m
 def rot_y(a):
+    """Rotation about the upright axis."""
     c, s = math.cos(a), math.sin(a); m = np.eye(4); m[0, 0] = c; m[0, 2] = s; m[2, 0] = -s; m[2, 2] = c; return m
 def rot_z(a):
+    """Rotation in the plane of the picture, counter-clockwise."""
     c, s = math.cos(a), math.sin(a); m = np.eye(4); m[0, 0] = c; m[0, 1] = -s; m[1, 0] = s; m[1, 1] = c; return m
 def translate(p):
+    """Moves by p: card.model = translate((0, 0.3, 0)) @ card.model lifts a card by 30 cm."""
     m = np.eye(4); m[:3, 3] = v3(p); return m
 
 
-def ease(x): x = min(1.0, max(0.0, x)); return x * x * (3 - 2 * x)
-def smoother(x): x = min(1.0, max(0.0, x)); return x * x * x * (x * (6 * x - 15) + 10)
+def ease(x):
+    """Slow start and slow end: 0 to 1 becomes 0 to 1; values outside are cut."""
+    x = min(1.0, max(0.0, x)); return x * x * (3 - 2 * x)
+
+
+def smoother(x):
+    """Like ease, with a softer start and end."""
+    x = min(1.0, max(0.0, x)); return x * x * x * (x * (6 * x - 15) + 10)
 
 
 class Path:
@@ -83,6 +97,8 @@ class Path:
 
 
 class Camera:
+    """Where the picture is taken from: eye looks at target. focus: distance that is sharp (default the target);
+    aperture: how fast the rest blurs, 0 = all sharp; max_coc: largest blur."""
     def __init__(self, eye, target, fov=38.0, focus=None, aperture=14.0, max_coc=20.0, near=0.05, far=60.0,
                  up=(0, 1, 0)):
         self.eye, self.target, self.fov = v3(eye), v3(target), fov
@@ -620,12 +636,14 @@ class Card:
     def __init__(self, st, sprite, x, z, width, y=None, yaw=0.0, tilt=0.0, roll=0.0, bend=0.03, curl=0.0, sink=0.02,
                  thick=0.008, layers=6, back=(0.86, 0.84, 0.79), edge=(0.95, 0.94, 0.90), emit=0.0, trans=0.15,
                  lit=1.0, foot_ao=1.0, shadow=True, foot=True, aniso=8.0, fill=1.0, glow=None, glow_col=(0.0, 0.0, 0.0),
-                 additive=False):
+                 additive=False, name=None):
         """fill: scale of the stage's cool fill light on this card. glow: optional float mask (any size, same aspect
         as the sprite, 0..1) added as emission glow_col (linear) on the printed front, e.g. moonlight through cuts.
         additive: the card is light, not paper (flames): its print (colour x emit, soft alpha) is blended over the
         scene after the opaque cards, premultiplied-over, depth-tested but writing no depth; no paper body, no
-        lighting, edges faded. (Pure additive washes a flame to white over bright snow; over keeps its colour.)"""
+        lighting, edges faded. (Pure additive washes a flame to white over bright snow; over keeps its colour.)
+        name: what stills.py calls it."""
+        self.name, self.origin = name, _origin()
         self.st = st; h, w = sprite.shape[:2]; self.additive = additive
         self.size = (float(width), float(width) * h / w)
         self.bend, self.curl, self.thick, self.layers = bend, curl, thick, layers
@@ -685,9 +703,8 @@ class Mesh:
 
 # ================================================================== the stage
 def frame_size(default="1920x1080"):
-    """Design size from the environment variable FRAME, e.g. 1920x1080 or 1080x1920."""
-    w, h = (int(v) for v in os.environ.get("FRAME", default).lower().split("x"))
-    return w, h
+    """Design size (w, h) from the setting `frame` (FRAME), e.g. 1920x1080 or 1080x1920."""
+    return settings.frame(default)
 
 
 def project(vp, pts, size):
@@ -698,18 +715,57 @@ def project(vp, pts, size):
     return np.c_[(ndc[:, 0] * 0.5 + 0.5) * size[0], (0.5 - ndc[:, 1] * 0.5) * size[1]], front
 
 
+def set_names():
+    """The names that load_set knows."""
+    return sorted(p.stem for p in SETS.glob("*.py") if p.stem != "__init__")
+
+
+def preset(cameras, st, name):
+    """(start, end) of a set's camera preset for the shape of this stage; a fixed camera gives the same twice."""
+    shape = "916" if st.H > st.W else "169"
+    if name not in cameras[shape]:
+        other = [k for k in cameras["169" if shape == "916" else "916"] if k == name]
+        raise ValueError(f"there is no camera {name!r} for {'upright' if shape == '916' else 'wide'} pictures"
+                         f"{' (only for the other shape)' if other else ''}; there are {', '.join(cameras[shape])}")
+    p = cameras[shape][name]
+    both = {k: v for k, v in p.items() if k not in ("a", "b")}                 # e.g. one fov for start and end
+    return ({**both, **p["a"]}, {**both, **p["b"]}) if "a" in p else (p, p)
+
+
+def _origin():
+    """Where a card was made: ("set", name) for the furniture of a set, else ("script", "film.py:82 < 90")."""
+    f, lines, script = sys._getframe(2), [], None
+    while f is not None:
+        file = File(f.f_code.co_filename)
+        if file.parent == SETS and f.f_code.co_name == "build": return "set", file.stem
+        if file.is_file() and SETS.parent not in file.parents and (script is None or file == script):
+            script = file; lines.append(str(f.f_lineno))
+        f = f.f_back
+    return "script", f"{script.name}:{' < '.join(lines[:3])}" if script else "unknown place"
+
+
 def load_set(name):
-    """A set from paperstage/sets by name."""
+    """A set from paperstage/sets by name: a module with build(st), light(st), camera(), move() and its lamp."""
+    if name not in set_names(): raise ValueError(f"there is no set {name!r}; there are {', '.join(set_names())}")
     return importlib.import_module(f".sets.{name}", __package__)
+
+
+def open_context():
+    """An OpenGL 3.3 context without a window."""
+    try: return moderngl.create_standalone_context(require=330)
+    except Exception as e:
+        raise settings.Missing(f"no OpenGL 3.3 here: {e}\n  Next: update the graphics driver. A remote desktop or a virtual machine often offers no OpenGL; run it on the\n"
+                               "  computer itself. python -m paperstage.doctor checks it.") from e
 
 
 class Stage:
     def __init__(self, size=None, scale=None, msaa=4, moon_res=4096, torch_res=2048, mist_res=None, ctx=None):
-        """size: design (w, h), default env FRAME or 1920x1080 (1080x1920 for Shorts). scale: pixels per design unit,
-        default env SCALE or 1 (2 = 4K). Supply ctx to share textures between stages."""
-        self.ctx = ctx = ctx if ctx is not None else moderngl.create_standalone_context(require=330)
+        """size: design (w, h), (1080, 1920) for upright videos; default is the setting `frame`, else 1920x1080. scale:
+        pixels per design unit, default is the setting `scale`, else 1 (2 = 4K). A film with several stages needs
+        ctx=first_stage.ctx for all others: only one context can draw at a time."""
+        self.ctx = ctx = ctx if ctx is not None else open_context()
         self.W, self.H = size or frame_size()
-        self.scale = float(scale if scale is not None else os.environ.get("SCALE", "1"))
+        self.scale = float(scale if scale is not None else settings.scale())
         if mist_res is None: mist_res = (384, 216) if self.W >= self.H else (216, 384)
         self.PW, self.PH = int(round(self.W * self.scale)), int(round(self.H * self.scale))
         self.msaa = msaa
@@ -770,9 +826,12 @@ class Stage:
     def snow(self): return self.snow_obj
 
     def add_snow(self, **kw):
+        """Covers the ground with snow; takes every argument of Snow. Cards made afterwards stand on it."""
         self.snow_obj = Snow(self, **kw); self.moon_dirty = True; return self.snow_obj
 
     def card(self, sprite, x, z, width, **kw):
+        """Stands a sprite on the stage, the middle of its bottom edge at (x, z); kw is every option of Card, such as y, yaw,
+        tilt=90 (lying flat), roll, name. The height follows from the sprite. st.cards lists what is drawn: take a card out and it is gone."""
         c = Card(self, sprite, x, z, width, **kw); self.cards.append(c); self.moon_dirty = True; return c
 
     def shader_card(self, source, res, x, z, width, uniforms=None, speed=1.0, t0=0.0, aspect=None, **kw):
@@ -793,9 +852,11 @@ class Stage:
         return d[::-1]
 
     def tube(self, pts, radius=0.006, color=(0.70, 0.06, 0.07), sides=8, gloss=0.15):
+        """A string or wire along points, e.g. from catenary()."""
         m = Mesh(self, *tube_mesh(pts, radius, sides), color, gloss); self.meshes.append(m); self.moon_dirty = True; return m
 
     def sphere(self, c, r, color=(0.78, 0.10, 0.10), gloss=0.9):
+        """A ball, e.g. the head of a pin, with its centre at c."""
         m = Mesh(self, *sphere_mesh(c, r), color, gloss); self.meshes.append(m); self.moon_dirty = True; return m
 
     # ---------------------------------------------------------------- passes
@@ -830,8 +891,11 @@ class Stage:
         return perspective(cam.fov, self.PW / self.PH, cam.near, cam.far) @ look_at(cam.eye, cam.target, cam.up)
 
     def render(self, f, t, cam, torch, read=True, clip_plane=(0, 0, 0, 0)):
+        """The finished picture of frame f at time t. The shadows of the distant light are kept between frames: after moving,
+        adding or removing a card set st.moon_dirty = True."""
         ctx = self.ctx
         T0 = time.perf_counter()
+        if WATCH is not None: WATCH.append((self, f, t, cam, torch))
         for fn in self.pre_render: fn(self, f, t)
         # moon shadow (static scene: once)
         if self.moon_dirty:

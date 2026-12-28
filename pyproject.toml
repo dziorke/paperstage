@@ -5,7 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "paperstage"
 version = "0.1.0"
-description = "Paper cards on a lit 3D stage: narrated videos rendered with Python"
+description = "Your AI agent films your story: paper cards on a lit 3D stage, with captions, voice and sound, rendered to MP4"
+keywords = ["video", "shorts", "paper", "cutout animation", "storytelling", "captions", "ai agent", "moderngl"]
+readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "paperstage/fonts/*/OFL.txt", "paperstage/fonts/*/LICENSE.txt"]
 authors = [{ name = "Filip" }]

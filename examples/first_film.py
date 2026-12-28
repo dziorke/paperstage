@@ -2,6 +2,7 @@
 
     python first_film.py            writes out/first_film.mp4 (and out/first_film_sheet.png) in the current folder
     python first_film.py --stills   only four still frames, out/first_film_sheet.png
+    python -m paperstage.stills first_film.py --at 0:05     one frame, and what is on screen, spoken and sounding there
     python first_film.py --music track.wav     with your own music under it, at -14 LUFS
 
 It needs no voice, no recordings and nothing to download: the captions have hand-set times, and the few paper sounds
@@ -56,24 +57,24 @@ def build():
     desk.light(st)
     st.moon_col = st.moon_col * 3.0; st.amb_sky = st.amb_sky * 2.5; st.exposure = 1.75     # brighter than the set's night
     board = desk.build(st)["board"]
-    desk.lay_on_desk(st, props.case_folder(label="GNOME"), -0.05, -0.14, 0.50, yaw=7)
+    desk.lay_on_desk(st, props.case_folder(label="GNOME"), -0.05, -0.14, 0.50, yaw=7, name="folder")
     fixed = list(st.cards)                                       # these are there from the first frame
 
-    def pin_up(sprite, u, v, width, roll, lands):
+    def pin_up(name, sprite, u, v, width, roll, lands):
         """Pin a paper to the board; returns what is needed to let it fly in at frame `lands`."""
-        card = desk.pin_to_board(st, board, sprite, u, v, width, roll=roll)
+        card = desk.pin_to_board(st, board, sprite, u, v, width, roll=roll, name=name)
         return card, st.meshes.pop(), card.model.copy(), lands   # the pin head appears once the paper has landed
 
-    photo = pin_up(paper.photo_print(gnome(), "THE GNOME", w=520), 0.29, 0.10, 0.50, -4, PHOTO)
-    report = pin_up(paper.document("GARDEN REPORT", "tuesday, early", w=600, h=760, seed=3), 0.72, 0.13, 0.46, 3, REPORT)
-    note = pin_up(props.note_card(["seen last:", "by the birdbath"], w=700, size=58, holes=False, filler=1), 0.45, 0.66, 0.60, -2, NOTE)
+    photo = pin_up("photo", paper.photo_print(gnome(), "THE GNOME", w=520), 0.29, 0.10, 0.50, -4, PHOTO)
+    report = pin_up("report", paper.document("GARDEN REPORT", "tuesday, early", w=600, h=760, seed=3), 0.72, 0.13, 0.46, 3, REPORT)
+    note = pin_up("note", props.note_card(["seen last:", "by the birdbath"], w=700, size=58, holes=False, filler=1), 0.45, 0.66, 0.60, -2, NOTE)
     strings = [desk.string_between(st, a[0].pin, b[0].pin, sag=0.02, radius=0.004) for a, b in ((photo, note), (note, report))]
     st.meshes.clear()
 
     camera = stage.Move(dict(eye=(0.10, 1.48, 1.80), target=(0.0, 1.32, desk.BOARD_Z), fov=60.0, focus=2.75),
                         dict(eye=(-0.03, 1.48, 1.30), target=(0.0, 1.32, desk.BOARD_Z), fov=60.0, focus=2.25), FRAMES / FPS)
     title = overlay.Title(["THE MISSING", "GARDEN GNOME"], y=190, size=108, seed=11, every=1)
-    stamp = overlay.Sticker(paper.rubber_stamp("STILL MISSING", 96), 570, 845, start=STAMP, angle=-8)
+    stamp = overlay.Sticker(paper.rubber_stamp("STILL MISSING", 96), 570, 845, start=STAMP, angle=-8, name="stamp")
     problems = checks.layout({"title": title.box, "stamp": stamp.box}, SIZE)
     if problems: print("layout:", *problems, sep="\n  ")
 

@@ -1,20 +1,20 @@
 """One heavy job at a time. The lock is a file holding "<pid> <name>"; everyone who points at the same file takes turns.
 
-The file is PAPERSTAGE_LOCK, or paperstage.lock in the system's temporary folder.
+The file is the setting `lock` (PAPERSTAGE_LOCK), default paperstage.lock in the system's temporary folder.
 """
 import contextlib
 import os
-from pathlib import Path
-import tempfile
 import threading
 import time
+
+from . import settings
 
 STALE_S = 1800                       # a lock nobody has touched for this long is abandoned, whatever its pid says
 WAIT_S = 5
 
 
 def lock_file():
-    return Path(os.environ.get("PAPERSTAGE_LOCK") or Path(tempfile.gettempdir()) / "paperstage.lock")
+    return settings.lock()
 
 
 def running(pid):
@@ -53,7 +53,7 @@ def gpu_lock(name="render"):
             break
         except FileExistsError:
             if _abandoned(path): path.unlink(missing_ok=True); continue
-            if not told: print(f"waiting for {path} ...", flush=True); told = True
+            if not told: print(f"waiting for {path} (another render is running) ...", flush=True); told = True
             time.sleep(WAIT_S)
     done = threading.Event()
 

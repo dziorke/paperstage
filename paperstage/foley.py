@@ -1,6 +1,6 @@
 """Recorded foley in pools, varied per hit so that repeats are not heard.
 
-The recordings are not part of the package: see SOUNDS.md, and point PAPERSTAGE_SOUNDS at the folder that holds them.
+The recordings are not part of the package: see SOUNDS.md, and name the folder that holds them in the setting `sounds`.
 One `Picker` serves one video:
 
   * pick   a recording is never reused while another of its pool is still unused, never twice in a row and
@@ -12,19 +12,18 @@ One `Picker` serves one video:
 """
 from collections import Counter
 from functools import lru_cache
-import os
-from pathlib import Path
 import subprocess
 
 import numpy as np
 
+from . import settings
+
 RATE = 48_000
-ROOT = Path(os.environ.get("PAPERSTAGE_SOUNDS") or Path.cwd() / "sounds")
 EXTS = (".ogg", ".flac", ".wav", ".mp3", ".oga", ".opus")
 NEAR_S = 6.0
 JITTER_S = 0.012
 
-# pool -> (path patterns under ROOT, shortest usable active length in s, longest kept length in s)
+# pool -> (path patterns in the sounds folder, shortest usable active length in s, longest kept length in s)
 POOLS = {
     # prop entries: friction, stretched to the card's travel time
     "friction": (("slide/cardShove*", "slide/cardSlide[347]*", "paper/bookFlip2*", "paper/cardTakeOut*",
@@ -54,7 +53,7 @@ POOLS = {
 @lru_cache(maxsize=None)
 def load(path):
     """Mono float32 at 48 kHz, peak 1, leading and trailing silence cut."""
-    command = [os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-nostdin", "-i", str(path),
+    command = [settings.ffmpeg(), "-v", "error", "-nostdin", "-i", str(path),
                "-f", "f32le", "-ac", "1", "-ar", str(RATE), "-"]
     result = subprocess.run(command, capture_output=True)
     if result.returncode:
@@ -73,7 +72,7 @@ def load(path):
 @lru_cache(maxsize=None)
 def files(pool):
     patterns, shortest, _ = POOLS[pool]
-    found = sorted({p for pattern in patterns for p in ROOT.glob(pattern) if p.suffix.lower() in EXTS})
+    found = sorted({p for pattern in patterns for p in settings.sounds().glob(pattern) if p.suffix.lower() in EXTS})
     return tuple(p for p in found if len(load(p)) >= shortest * RATE)
 
 
@@ -169,7 +168,7 @@ class Picker:
     def pick(self, pool, at):
         options = list(files(pool))
         if not options:
-            raise FileNotFoundError(f"sound pool {pool!r} is empty under {ROOT}")
+            raise settings.no_recording(f"the pool {pool!r} ({', '.join(POOLS[pool][0])}) is empty")
         if len(options) > 1:
             options = [p for p in options if p != self.last.get(pool)]
         apart = [p for p in options if all(abs(at - t) >= NEAR_S for t in self.times.get(p, ()))]

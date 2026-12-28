@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 
+from . import settings
 from .lettering import FONT_DIR, FONTS
 
 SPOKEN, OTHER = (242, 216, 43), (255, 255, 255)
@@ -100,7 +101,7 @@ def prepare(text, folder):
 def burn(video, text, output, crf=17):
     """Captions onto a finished video; the sound is copied."""
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(Path(video).resolve()), "-vf", f"format=rgb24,{prepare(text, tmp)},{HD_COLOUR}",
+        subprocess.run([settings.ffmpeg(), "-v", "error", "-nostdin", "-y", "-i", str(Path(video).resolve()), "-vf", f"format=rgb24,{prepare(text, tmp)},{HD_COLOUR}",
                         "-c:v", "libx264", "-crf", str(crf), "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
                         str(Path(output).resolve())], cwd=tmp, check=True)
 

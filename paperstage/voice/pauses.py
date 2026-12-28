@@ -9,6 +9,8 @@ import sys
 
 import numpy as np
 
+from .. import settings
+
 
 def trim_pauses(x, sr, log, keep=0.22, keep_long=0.55, long_gap=0.45):
     """Apply the pause caps to the gaps in an FFmpeg silencedetect log."""
@@ -43,7 +45,7 @@ def main():
     keep_long = float(sys.argv[6]) if len(sys.argv) > 6 else 0.55
     long_gap = float(sys.argv[7]) if len(sys.argv) > 7 else 0.45
     log = subprocess.run(
-        ["ffmpeg", "-i", src, "-af", f"silencedetect=n={th}dB:d={mg}", "-f", "null", "-"],
+        [settings.ffmpeg(), "-i", src, "-af", f"silencedetect=n={th}dB:d={mg}", "-f", "null", "-"],
         capture_output=True, text=True,
     ).stderr
     x, sr = sf.read(src, dtype="float32")

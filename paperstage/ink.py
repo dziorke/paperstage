@@ -29,6 +29,7 @@ def linear(x0, y0, x1, y1, stops):
 
 
 def radial(cx, cy, r0, r1, stops):
+    """Gradient from a circle of radius r0 out to r1; stops as in linear."""
     return _stops(cairo.RadialGradient(cx, cy, r0, cx, cy, r1), stops)
 
 

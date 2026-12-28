@@ -1,78 +1,237 @@
 # paperstage
 
-Narrated videos made of paper, rendered with Python: cut-out cards standing on a lit 3D stage, with soft shadows, depth
-of field, word-by-word captions and a mixed soundtrack.
+*Your AI agent builds, films and cuts the paper film. You decide what it tells.*
+
+**Make your coding agent film your story.** You say what it is about, the mood and the length. Your agent (Claude Code, Codex, Cursor
+or another one that can edit files and run commands) plans the shots, writes the script, puts paper cards on a small lit 3D stage,
+adds voice, captions and sound, renders the film, looks at its own frames and corrects them until you like it. You get a finished MP4,
+upright or wide, and every card, word and second stays editable.
 
 ![Four frames of the first film: a paper gnome photo, a report and a note appear on an evidence board](docs/media/first_film.jpg)
 
-Four frames of the eight-second example that you can render yourself ([First film](#first-film)).
+It is for people who tell stories, explain things or need a short video for their channel, and who like to give directions without having to
+know an editing program or Python. An example of how it goes:
 
-## What it is
+> **You:** A 20-second Short about a garden gnome that disappeared. Funny, but filmed like a crime story.
+>
+> **Agent:** Plan: 1080x1920, the investigator's desk at night, 50 words. 0:00 title and the photo of the gnome, 0:04 the garden report,
+> 0:09 a note "seen last: by the birdbath", 0:13 red strings, 0:17 the stamp STILL MISSING. The captions follow your voice. The story
+> is invented, so I draw the gnome myself. Shall I start?
+>
+> **You:** Yes. ... Nice, but at 0:05 the note covers the photo.
+>
+> **Agent:** At 0:05 only 61 % of the photo could be seen. I moved the note 12 cm down and looked at the frames from 0:04 to 0:10: photo and
+> report are free now. The new version is `out/gnome_v2.mp4`, version 1 is still there.
 
-- **A stage.** Any picture becomes a paper card with thickness and a white edge. Cards stand in real depth, lit by a sun
-  or moon and one lamp, filmed by a moving camera. Optional snow ground with footprints, and drifting mist.
-- **Paper things.** Torn sheets, tags, cut-letter titles, photo prints, documents, pins, tape, pen marks and drawn props.
-- **Two ready-made sets.** A clapboard house on a summer morning and an investigator's desk.
-- **Narration tools.** Word times from a recording and its script, captions, and a wrapper around a local speech model.
-- **Sound and checks.** Ambience, foley and your music under the voice, mixed to -14 LUFS, and checks for black, frozen
-  or single wrong frames. No recordings or music are included; for music see [Music for your videos](#music-for-your-videos).
+The agent sees single frames. It cannot hear, and it cannot feel whether a movement is right. You watch and decide, so expect a few rounds.
 
-It is a Python library, not an editor: you describe a film in a script and run it.
+## Contents
 
-## What you need
+- [Start with an agent](#start-with-an-agent)
+- [What people can use it for](#what-people-can-use-it-for)
+- [Compared with prompt-to-video generators](#compared-with-prompt-to-video-generators)
+- [What it needs](#what-it-needs) and [installation](#installation)
+- [First film](#first-film) and [writing a film by hand](#writing-a-film-by-hand)
+- [The sets](#the-sets)
+- [Music for your videos](#music-for-your-videos)
+- [Commands](#commands) and [settings](#settings)
+- [How it works](#how-it-works) and [adding your own set](#adding-your-own-set)
+- [Common problems](#common-problems)
+- [Your film and the rights](#your-film-and-the-rights)
+- [Not included, and where to get it](#not-included-and-where-to-get-it)
+- [What is tested, and what is not](#what-is-tested-and-what-is-not)
+- [Research](#research), [how it was made](#how-it-was-made), [licences](#licences)
+
+More: [instructions for agents](AGENTS.md), [all functions](docs/reference.md).
+
+## Start with an agent
+
+1. Get this repository: `git clone https://github.com/dziorke/paperstage.git`
+2. Open the folder `paperstage` in your agent and write:
+
+   > Read AGENTS.md, set yourself up and tell me what works here. Then I want a film: ...
+
+That is all. The agent installs the Python packages (about 350 MB, it should ask you first) and runs `python -m paperstage.doctor`, which
+checks the graphics card, ffmpeg, the fonts, the sets and the sounds. A film works without any recording: captions
+instead of a voice, and paper rustles made by the package.
+
+Agents that read `AGENTS.md` or `CLAUDE.md` by themselves find the instructions without being told; for others the sentence above is enough.
+
+**From any folder in Claude Code:** after the installation run
+
+```
+python -m paperstage.install_skill
+```
+
+This puts the skill `make-paper-video` into `~/.claude/skills`, with the place of this repository written into it. From then on a
+request such as "make me a 30-second paper film about our bakery" is enough. `--to my-project/.claude/skills` installs it for one project only.
+
+Good requests name the topic, the mood, the length, upright or wide, and who speaks. Bring your own photos if you have the rights to
+them. Good corrections name a time: "at 0:05 the note covers the photo".
+
+## What people can use it for
+
+**Stories and mysteries.** An evidence board, documents, photos and strings, a house in the morning light.
+
+> A 40-second Short about the lighthouse in our town that was moved 200 metres. True story; my sources are in sources.txt.
+
+**Explaining something.** Cards that arrive exactly on the word that names them.
+
+> Explain in 30 seconds why bread rises. Three cards, one for each step, friendly, no crime look.
+
+**Your shop, club or game.** Your own pictures as paper cards, always in the same look.
+
+> A 15-second announcement for our chess evening on Friday, with the photo in club.jpg.
+
+## Compared with prompt-to-video generators
+
+| | paperstage with an agent | A generator that turns a prompt into video |
+|---|---|---|
+| Changes | one card, one word or one second; the rest stays as it is | often a new generation, or an edit of the finished clip |
+| Text in the picture | exact, letter by letter | better than it used to be, still worth checking |
+| The look | the same set, light and cards in every film | can drift from clip to clip |
+| What you see | paper: cards, photos, drawn things and silhouettes | filmed-looking people, places and action |
+| Length | as long as your script | usually short clips that you join |
+| Your own pictures | shown as they are | usually as a starting point for new ones |
+| Time | seconds for stills, then several rounds until it is good | often a result within minutes |
+| Where it runs | on your computer; the agent itself is usually an online service | usually online |
+| Quality | depends on your agent and on your eyes | depends on the model |
+
+If you want people who walk and talk, use a generator or a camera. This is for films made of paper that you want to shape, keep and make
+more of.
+
+## What it needs
 
 | | |
 |---|---|
 | System | Windows. Tried on Windows 11 only. |
 | Graphics | OpenGL 3.3. Tried with an NVIDIA RTX 3080 only. |
+| An agent | one that can edit files and run commands and, best, look at pictures; or some knowledge of Python |
 | Python | 3.13 or newer, from https://www.python.org/downloads/ |
 | ffmpeg | `ffmpeg` and `ffprobe` on the PATH: https://ffmpeg.org/download.html, or `winget install Gyan.FFmpeg` |
 | Git | to fetch the code: https://git-scm.com/download/win |
 | Disk | about 350 MB for the Python environment, about 4 MB for this code and its fonts |
 
-## Install
+## Installation
 
-In PowerShell, in the folder where you keep your projects:
+Your agent can do this for you. In PowerShell, in the folder where you keep your projects:
 
-1. Check the two programs. Each command should print a version.
+```powershell
+winget install Gyan.FFmpeg
+git clone https://github.com/dziorke/paperstage.git
+cd paperstage
+py -3.13 -m venv .venv
+.venv\Scripts\activate
+python -m pip install -e .
+python -m paperstage.doctor
+```
 
-   ```powershell
-   py -3.13 --version
-   ffmpeg -version
-   ```
-
-2. Get the code:
-
-   ```powershell
-   git clone https://github.com/dziorke/paperstage.git
-   ```
+Open a new terminal after installing ffmpeg. `-e` keeps the package in this folder, where the agent's instructions and the skill are.
+`doctor` ends with an error if films cannot be made yet, and says what to do.
 
 ## First film
 
-Start in an empty folder next to `paperstage`. These commands make a private Python environment there, install the
-package into it and render the example.
+Make a folder for your films next to `paperstage` and render the example from there, with the environment still active:
 
 ```powershell
-mkdir my-first-film
-cd my-first-film
-py -3.13 -m venv .venv
-.venv\Scripts\python -m pip install ..\paperstage
-.venv\Scripts\python ..\paperstage\examples\first_film.py
+mkdir ..\my-films
+cd ..\my-films
+python ..\paperstage\examples\first_film.py
 ```
 
 The result is `out\first_film.mp4`: eight seconds, 1080x1920, about a garden gnome that left home (invented). Next to it,
 `out\first_film_sheet.png` shows four of its frames. The film needs no voice and no downloaded sounds: the captions have
 hand-set times, and the paper rustles and room tone are made by the package. It is deliberately quiet (-26 LUFS).
 
-To look at four frames without encoding a video, add `--stills`.
-
-Check the file:
+Look at it without rendering, and check the finished file:
 
 ```powershell
-.venv\Scripts\python -m paperstage.checks out\first_film.mp4 --lufs -26
+python -m paperstage.stills ..\paperstage\examples\first_film.py --at 0:05
+python -m paperstage.checks out\first_film.mp4 --lufs -26
 ```
 
-In the rest of this page, `python` means the Python of that environment (`.venv\Scripts\python`).
+The first command writes the frame to `out\stills\first_film_at.png` and prints what is there:
+
+```
+0:05.0 (frame 150)
+  card     photo  x 105-481, y 522-960, 8% of the picture, 100% of it visible
+  ...
+  captions ONLY ONE CLUE:  x 392-686, y 1333-1381
+  spoken   ONE
+  sound    brush paper at 0:05.3
+```
+
+## Writing a film by hand
+
+A film is a normal Python file, kept outside this repository. This is what your agent does, and you can do it yourself or change what it
+wrote. The pattern is always the same: build a stage, write `picture(frame_number)`, hand it to the encoder.
+`examples/first_film.py` is a complete one, [AGENTS.md](AGENTS.md#the-shape-of-a-script) has a shorter one with cards that fly in.
+
+```python
+from paperstage import film, lock, overlay, paper, stage
+
+with lock.gpu_lock():
+    desk = stage.load_set("investigator_desk")
+    st = stage.Stage(size=(1080, 1920))
+    desk.light(st)
+    board = desk.build(st)["board"]
+    desk.pin_to_board(st, board, paper.document("REPORT", w=600, h=760), 0.5, 0.2, 0.5)
+    camera = desk.move("push_board", st, dur=4.0)
+    title = overlay.Title("A SHORT ONE", y=190)
+
+    def picture(f):
+        frame = st.render(f, f / 30, camera(f / 30), desk.lamp()).copy()
+        return title.draw(frame, f)
+
+    film.make("out.mp4", 120, picture, sound=False)
+```
+
+The pieces you use most:
+
+| Call | What it does |
+|---|---|
+| `Stage(size=, scale=, ctx=)` | a new stage; every further stage in a film needs `ctx=first_stage.ctx` |
+| `st.card(sprite, x, z, width, y=, yaw=, tilt=, roll=, bend=, name=)` | stands a picture on the stage; units are metres, the camera looks towards -z |
+| `st.tube(points, radius, color)`, `st.sphere(centre, r, color)` | strings and pin heads |
+| `st.add_snow(prints=[...], slope=)` | snow ground with footprints |
+| `st.render(f, t, camera, torch)` | one finished frame, uint8 RGB |
+| `stage.Camera(eye, target, fov=, focus=, aperture=)`, `stage.Move(a, b, seconds)` | a fixed or a moving camera |
+| `stage.Torch(position, aim, cone=, color=, intensity=)` | the lamp |
+| `film.make(path, frames, picture, captions=, events=, voice=, voice_start=, music=, music_lufs=, loudness=, layers=)` | render, caption, mix; `fps=30`, `crf=18` |
+| `film.contact_sheet(frames, path, cols=)` | frames side by side in one image |
+| `overlay.Title`, `overlay.Sticker` | titles and tags on top of the picture |
+
+`film.make` mixes recorded ambience and foley by default. Without the recordings pass `layers=sound.generated_layers`,
+or `sound=False`.
+
+All functions with their arguments, units and defaults are in the [reference](docs/reference.md).
+
+## The sets
+
+![Seven sets: a desk at night, a living room with a television, a wooden house, a shopping street, a filling station, a snow slope, a campfire at the edge of a forest](docs/media/sets.jpg)
+
+A set is a ready place with its light and its cameras. Load it by name:
+
+```python
+house = stage.load_set("clapboard_house_day")
+house.light(st)
+cards = house.build(st)
+camera = house.move("hook", st, dur=4.0)            # or house.camera("wide", st) for a fixed one
+frame = st.render(f, f / 30, camera(f / 30), house.torch())
+```
+
+| Set | Place | Upright cameras | Wide cameras | Its lamp |
+|---|---|---|---|---|
+| `investigator_desk` | a desk at night with a cork board | `wide`, `push_board`, `top_down`, `rack` | the same | `lamp()` |
+| `living_room_1987` | a living room at night, lit by a television; your picture can be on its screen | `wide`, `push_tv`, `screen`, `lateral` | `wide`, `push_tv` | `tv_light()` |
+| `clapboard_house_day` | a wooden town house on a summer morning | `hook`, `wide`, `door`, `side` | `wide` | `torch()` |
+| `shop_street_dusk` | a Brazilian shopping street of the 1960s with a bus | `wide`, `push_window`, `lateral` | `wide` | `torch()` |
+| `gas_station_1934` | a small filling station at night with an old car | `wide`, `push_pump`, `car` | `wide` | `torch()` |
+| `snow_slope_night` | snow and mountains in the moonlight, with footprints if you like | `wide`, `high`, `low` | the same | `torch()`, a flashlight; `torch(0)` = moon only |
+| `forest_edge_night` | a campfire under a big tree | `wide`, `approach`, `low_up_trunk`, `emerge` | the same | `fire(t)`, flickers with the time |
+
+A camera is a start and an end; `move` goes from one to the other, `camera(name, st, u=0.5)` stands still on the way. Your own is
+`stage.Move(dict(eye=, target=, fov=), dict(...), seconds)`. `python -m paperstage.sets.<name>` draws a picture of a set next to its file.
 
 ## Music for your videos
 
@@ -85,7 +244,7 @@ film.make("out.mp4", frames, picture, voice="vo.mp3", music="track.wav")
 or, to hear it under the example:
 
 ```powershell
-.venv\Scripts\python ..\paperstage\examples\first_film.py --music track.wav
+python ..\paperstage\examples\first_film.py --music track.wav
 ```
 
 The track starts with the film. It is cut at the end of the film (a shorter one is followed by silence) and faded out
@@ -104,6 +263,40 @@ are 8 seconds: `Song("gnome_v1", tempo=120, sections=[("a", 0, 4)], tail=0)`. Gi
 separate stems (`stems\gnome_v1\`) are there if you want to mix it differently. paperstage does not depend on AICompose.
 
 ## Commands
+
+### What works here: `paperstage.doctor`
+
+```powershell
+python -m paperstage.doctor
+python -m paperstage.doctor --voice voice.json --json
+```
+
+Draws a tiny test picture and checks ffmpeg, the fonts, the sets with their cameras, the recordings, the word timing and the settings.
+`--voice` also checks the files named in a [narration config](#narration-paperstagevoicemake). It exits with code 1 if films cannot be made.
+
+### Looking without rendering: `paperstage.stills`
+
+```powershell
+python -m paperstage.stills my_film.py
+python -m paperstage.stills my_film.py --time 0:04-0:08 --count 9
+python -m paperstage.stills my_film.py --at 0:05,0:07.5
+python -m paperstage.stills out\my_film.mp4 --at 0:05
+```
+
+Puts frames of a film side by side in one picture, captions included. It runs the script up to `film.make` and draws only the frames you
+ask for.
+
+| Argument | Meaning |
+|---|---|
+| `film` | the script, or a finished video |
+| `--at` | one or more times; for a script it also lists cards, titles, captions, the spoken word, the sound and what covers what |
+| `--time` | a part of the film, `0:04-0:08` |
+| `--count` | number of frames without `--at`, default 12 |
+| `--out`, `--width` | the picture to write (default in `out\stills`), and the width of each frame in px |
+| `--json` | the list as JSON |
+
+Give your cards names (`st.card(..., name="photo")`), or the list shows the line of the script that made them. Words after `--` go
+to the script.
 
 ### Word times: `paperstage.words`
 
@@ -222,78 +415,38 @@ python -m paperstage.voice.chain raw.wav restored.wav trim.wav vo.mp3 0.15 0.42 
 
 `chain` also takes `--timing-trim` and `--timing-voice`, two earlier files whose pause cuts and length it must reproduce.
 
-### Set previews and tests
+### The skill, set pictures and tests
 
 ```powershell
+python -m paperstage.install_skill
 python -m paperstage.sets.clapboard_house_day
-python -m paperstage.sets.investigator_desk
-python ..\paperstage\tests\test_portal.py
-python ..\paperstage\tests\test_music.py
+python tests\test_tools.py
+python tests\test_portal.py
+python tests\test_music.py
 ```
 
-A preview is written next to the set's file, so install with `pip install -e` if you want to find it in your checkout.
+A set picture is written next to the set's file. Run the tests in this repository.
 
 ## Settings
 
-Environment variables, set before starting Python (`$env:FRAME = "1080x1920"`):
+Settings are in a text file `paperstage.toml`, in the folder of the film or in this repository. You need only the lines that you want to
+change:
 
-| Variable | Meaning | Default |
-|---|---|---|
-| `FRAME` | design size of the stage | `1920x1080` |
-| `SCALE` | pixels per design unit, 2 = twice the resolution | 1 |
-| `PAPERSTAGE_SOUNDS` | folder with the recordings | `sounds` in the current folder |
-| `PAPERSTAGE_LOCK` | lock file that makes renders take turns | `paperstage.lock` in the temp folder |
-| `FFMPEG` | ffmpeg used by the sound mix | `ffmpeg` |
-
-`FFMPEG` does not cover every step: the encoder, captions and word times call `ffmpeg` from the PATH.
-
-## Writing a film
-
-The pattern is always the same: build a stage, write `picture(frame_number)`, hand it to the encoder.
-`examples/first_film.py` is a complete one.
-
-```python
-from paperstage import film, lock, overlay, paper, stage
-
-with lock.gpu_lock():
-    desk = stage.load_set("investigator_desk")
-    st = stage.Stage(size=(1080, 1920))
-    desk.light(st)
-    board = desk.build(st)["board"]
-    desk.pin_to_board(st, board, paper.document("REPORT", w=600, h=760), 0.5, 0.2, 0.5)
-    camera = desk.move("push_board", st, dur=4.0)
-    title = overlay.Title("A SHORT ONE", y=190)
-
-    def picture(f):
-        frame = st.render(f, f / 30, camera(f / 30), desk.lamp()).copy()
-        return title.draw(frame, f)
-
-    film.make("out.mp4", 120, picture, sound=False)
+```toml
+sounds = "D:/sounds"
+ffmpeg = "D:/tools/ffmpeg/bin/ffmpeg.exe"
 ```
 
-The pieces you use most:
+| Setting | Variable | Default | Meaning |
+|---|---|---|---|
+| `sounds` | `PAPERSTAGE_SOUNDS` | `sounds` in the current folder | folder with the recordings |
+| `ffmpeg` | `FFMPEG` | `ffmpeg` from the PATH | the ffmpeg program; `ffprobe` is expected next to it |
+| `lock` | `PAPERSTAGE_LOCK` | `paperstage.lock` in the temp folder | lock file that makes renders take turns |
+| `frame` | `FRAME` | `1920x1080` | size of a `Stage` that is made without `size=` |
+| `scale` | `SCALE` | `1` | pixels per design unit of a `Stage` without `scale=`, 2 = twice the resolution |
 
-| Call | What it does |
-|---|---|
-| `Stage(size=, scale=)` | a new stage |
-| `st.card(sprite, x, z, width, y=, yaw=, tilt=, roll=, bend=)` | stands a picture on the stage; units are metres, the camera looks towards -z |
-| `st.tube(points, radius, color)`, `st.sphere(centre, r, color)` | strings and pin heads |
-| `st.add_snow(prints=[...], slope=)` | snow ground with footprints |
-| `st.render(f, t, camera, torch)` | one finished frame, uint8 RGB |
-| `stage.Camera(eye, target, fov=, focus=, aperture=)`, `stage.Move(a, b, seconds)` | a fixed or a moving camera |
-| `stage.Torch(position, aim, cone=, color=, intensity=)` | the lamp |
-| `film.make(path, frames, picture, captions=, events=, voice=, voice_start=, music=, music_lufs=, loudness=, layers=)` | render, caption, mix; `fps=30`, `crf=18` |
-| `film.contact_sheet(frames, path, cols=)` | frames side by side in one image |
-| `overlay.Title`, `overlay.Sticker` | titles and tags on top of the picture |
-
-`film.make` mixes recorded ambience and foley by default. Without the recordings pass `layers=sound.generated_layers`,
-or `sound=False`.
-
-Set cameras: the desk has `wide`, `push_board`, `top_down` and `rack`; the house has `wide`, and in upright format also
-`hook`, `door` and `side`.
-
-Cuts that hide inside the picture (through an opening, or behind something near the camera) are in
-`paperstage/passage.py`; the docstring of `transition` explains the rules it enforces.
+An environment variable wins over the files, and the file of the film over the one in this repository. Folders in a file are relative to it.
+`python -m paperstage.doctor` shows which value is used and where it comes from.
 
 ## How it works
 
@@ -308,18 +461,19 @@ Cuts that hide inside the picture (through an opening, or behind something near 
 | `passage` | hidden cuts and portals between sets |
 | `overlay`, `captions` | things on top of the picture |
 | `film` | the encoder and contact sheets |
+| `stills`, `doctor` | looking at a film without rendering it, checking the computer |
 | `checks` | picture and sound checks |
 | `words` | word times |
 | `sound`, `beds`, `foley` | mix, ambience, recorded hits |
 | `voice/` | narration |
-| `lock` | one heavy job at a time |
+| `lock`, `settings` | one heavy job at a time; the settings file and the errors for missing things |
 
 A frame goes like this: shadow maps for the two lights, the cards and meshes into a multisampled picture with a depth
 buffer, depth of field, mist, a filmic tone curve, then the paper finish.
 
 ## Adding your own set
 
-A set is a module in `paperstage/sets/`, loaded with `stage.load_set("name")`. The two shipped sets provide `sprites()`,
+A set is a module in `paperstage/sets/`, loaded with `stage.load_set("name")`. The shipped sets provide `sprites()`,
 `build(st, S)`, `light(st)`, a `CAMERAS` table with `camera()` and `move()`, and a lamp. A small one, saved as
 `paperstage/sets/green_hill.py`:
 
@@ -361,13 +515,25 @@ Render it with `R.Camera((0, 1.6, 8), (0, 1.8, -3), fov=50)` and `R.Torch((-3, 4
 
 | You see | Cause and fix |
 |---|---|
-| `FileNotFoundError` when encoding or timing words | `ffmpeg` is not on the PATH; open a new terminal after installing it |
-| `No module named paperstage` | you are using another Python; call `.venv\Scripts\python` |
+| `ffmpeg was not found` | open a new terminal after installing it, or name it in `paperstage.toml` |
+| `No module named paperstage` | you are using another Python; activate the environment or call `.venv\Scripts\python` |
 | `waiting for ...paperstage.lock` | another render is running; a lock left by a dead process is taken over |
-| `cannot decode amb/...` or `sound pool ... is empty` | the recordings are missing: set `PAPERSTAGE_SOUNDS`, or use `layers=sound.generated_layers` |
+| `missing recording: ...` | use `layers=sound.generated_layers`, or download the recordings and set `sounds` in `paperstage.toml` |
+| `--at` or stills differ from the film | `picture(f)` adds something up from frame to frame; calculate everything from `f` |
 | `the script has N words, the timing M` | the script changed after timing: run `paperstage.words` again |
 | `only N% of the script was heard` | wrong recording or wrong script |
 | an OpenGL or context error at start | the machine offers no OpenGL 3.3, for example over some remote desktops; update the graphics driver |
+
+## Your film and the rights
+
+I am not a lawyer and this is no legal advice.
+
+- **The program does not limit your film.** The GPL covers the program, not the films you make with it. The fonts may be used in films.
+- **Everything you put in has its own terms**: photos, recordings, music, a voice. Keep a list of sources while you work; the agent should ask
+  you where a file comes from.
+- **A voice belongs to a person.** Clone one only with that person's consent.
+- **True stories** need sources, and living people need fairness. The agent is told to invent no facts, quotes or documents.
+- **Platforms ask about AI.** Rules on labelling differ and change; look at the current ones before you publish.
 
 ## Not included, and where to get it
 
@@ -385,7 +551,7 @@ Render it with `R.Camera((0, 1.6, 8), (0, 1.8, -3), fov=50)` and `R.Torch((-3, 4
 
 ## What is tested, and what is not
 
-Tried on one computer (Windows 11, RTX 3080): the stage, the two sets from some of their cameras, word times, captions,
+Tried on one computer (Windows 11, RTX 3080): the stage, the seven sets from all their cameras (still frames), word times, captions,
 the sound mix with recordings, picture checks, a cut behind a foreground object, the portal test, joining and mastering
 of existing recordings, the example film with and without a music file, the two Python examples on this page, and
 `paperstage.sound` with an edit file and music (without sound events).
@@ -394,12 +560,13 @@ of existing recordings, the example film with and without a music file, the two 
 
 - The install steps on this page, followed from scratch.
 - Music made with AICompose: the mix was tested with test tones only.
-- `voice.make` with a real speech model and restorer.
+- `voice.make` with a real speech model and restorer. It needs a speech program, its model, a reference voice with its transcript, and VoiceFixer.
 - A cut through an opening (`transition(via="through_opening")`).
 - `paperstage.sound` with an edit file that has sound events.
 - Linux, macOS, AMD and Intel graphics.
 
-Word times were compared with an earlier tool on two recordings: 94.5 % of words agreed within 2 frames.
+Word times were compared with an earlier tool on two recordings of 50 seconds: 93.7 % of 256 words agreed within 2 frames, the worst was
+18 frames apart. Which of the two was right I did not check there by ear.
 
 ## Research
 

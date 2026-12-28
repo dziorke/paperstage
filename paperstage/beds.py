@@ -3,17 +3,17 @@
 Short layers wrap under a four-second equal-power crossfade, at independent
 offsets and periods. Slow gain changes and sparse details vary the combined bed.
 The set and timeline length seed the render. The recordings are not part of the package: SOUNDS.md
-lists them with sources and licences; PAPERSTAGE_SOUNDS names the folder that holds them.
+lists them with sources and licences; the setting `sounds` names the folder that holds them (settings.py).
 """
 from functools import lru_cache
-import os
 import subprocess
 import zlib
 
 import numpy as np
 
+from . import settings
+
 RATE = 48_000
-KIT = os.environ.get("PAPERSTAGE_SOUNDS") or os.path.join(os.getcwd(), "sounds")
 BED_LEVELS = {
     "snow_slope_night": -37,
     "tent_interior_night": -41,
@@ -29,7 +29,7 @@ BED_LEVELS = {
     "sea_coast": -40,
 }
 
-# key -> (file under PAPERSTAGE_SOUNDS, clean region [a, b] in seconds)
+# key -> (file in the sounds folder, clean region [a, b] in seconds)
 SOURCES = {
     "cornfield": ("amb/s1097_wind_cornfield/s1097_wind_cornfield.mp3", 2, 202),
     "forest": ("amb/s0904_wind_in_trees/s0904_wind_in_trees.ogg", 42, 138),       # birds outside this region
@@ -84,6 +84,10 @@ DETAILS = {
     "sea_coast": (("gust", 24, 0.0, 2100),),
 }
 
+# the recordings a detail is cut from
+DETAIL_SOURCES = {"gust": ["village"], "gust_trees": ["storm_trees"], "flap": ["flag"], "steps": ["steps"],
+                  "wood_flex": ["squeaks"], "crow": ["crow", "crow_pair"]}
+
 # birds in the source, taken out wherever it plays (several of these beds are at night)
 CLEAN = {
     "village": ["bandreject=f=3600:width_type=h:w=900"] * 2 + ["bandreject=f=7200:width_type=h:w=1200"] * 2,
@@ -99,7 +103,9 @@ def _load(key, high=None, low=None):
     path, a, b = SOURCES[key]
     filters = ([f"highpass=f={high}:poles=2"] if high else []) + ([f"lowpass=f={low}:poles=2"] if low else [])
     filters += CLEAN.get(key, [])
-    command = [os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-i", os.path.join(KIT, path), "-vn"]
+    if not (settings.sounds() / path).is_file():
+        raise settings.no_recording(path)
+    command = [settings.ffmpeg(), "-v", "error", "-i", str(settings.sounds() / path), "-vn"]
     if filters:
         command += ["-af", ",".join(filters)]
     command += ["-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"]
@@ -248,6 +254,16 @@ def _detail(kind, low, rng):
         data = _load(("crow", "crow_pair")[int(rng.integers(0, 2))], 250, low)
         return _envelope(data[:round(rng.uniform(2.2, 4.3) * RATE)], 0.05, 0.6)
     raise ValueError(f"unknown detail: {kind}")
+
+
+def missing(set_name):
+    """The recordings an ambience needs that are not in the sounds folder."""
+    if set_name not in LAYERS:
+        raise ValueError(f"there is no ambience {set_name!r}; there are {', '.join(LAYERS)}")
+    need = [k for keys, *_ in LAYERS[set_name] for k in ((keys,) if isinstance(keys, str) else keys)]
+    for kind, *_ in DETAILS.get(set_name, ()):
+        need += DETAIL_SOURCES[kind]
+    return [SOURCES[k][0] for k in dict.fromkeys(need) if not (settings.sounds() / SOURCES[k][0]).is_file()]
 
 
 class BedRender:

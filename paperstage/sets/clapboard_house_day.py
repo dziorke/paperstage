@@ -324,8 +324,7 @@ def aspect_key(st): return "916" if st.H > st.W else "169"
 
 
 def _ends(name, st):
-    p = CAMERAS[aspect_key(st)][name]
-    return (p["a"], p["b"]) if "a" in p else (p, p)
+    return R.preset(CAMERAS, st, name)
 
 
 def camera(name, st, u=0.0, **kw):

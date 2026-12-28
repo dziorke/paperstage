@@ -6,6 +6,8 @@ import numpy as np
 
 from . import paper
 
+WATCH = None              # stills.py puts a list here: everything drawn on the picture is noted in it
+
 
 def land(u, frames=5):
     """Size of something slapped onto the picture, u frames after it appears: comes in large, dips a little, rests at 1."""
@@ -44,7 +46,7 @@ class Title:
 
     def __init__(self, lines, y, size=110, x=None, width=960, start=0, every=2, seed=0, accent=True, restless=6, frame_width=1080):
         lines = [lines] if isinstance(lines, str) else list(lines)
-        self.x = frame_width / 2 if x is None else x
+        self.x = frame_width / 2 if x is None else x; self.name = " / ".join(lines)
         self.start, self.every, self.restless, self.seed = start, every, restless, seed
         self.parts, self.box = [], [math.inf, math.inf, -math.inf, -math.inf]
         for i, line in enumerate(lines):
@@ -57,6 +59,8 @@ class Title:
             y += 1.42 * size * k
 
     def draw(self, frame, f):
+        """Draws the title onto frame number f, in place; returns the frame."""
+        if WATCH is not None and (f >= self.start or not self.every): WATCH.append(("title", self.name, self.box))
         for i, (s, x, y, tilt, k) in enumerate(self.parts):
             u = f - self.start - i * self.every
             if u < 0 and self.every: break
@@ -69,10 +73,13 @@ class Title:
 class Sticker:
     """One sprite on the picture between two frames: lands at `start`, is gone from `end` on."""
 
-    def __init__(self, sprite, x, y, start=0, end=None, scale=1.0, angle=0.0, pop=True):
+    def __init__(self, sprite, x, y, start=0, end=None, scale=1.0, angle=0.0, pop=True, name=None):
+        self.name = name
         self.sprite, self.x, self.y, self.start, self.end, self.scale, self.angle, self.pop = sprite, x, y, start, end, scale, angle, pop
         w, h = sprite.shape[1] * scale / 2, sprite.shape[0] * scale / 2; self.box = [x - w, y - h, x + w, y + h]
 
     def draw(self, frame, f):
+        """Draws it onto frame number f if it is there now, in place; returns the frame."""
         if f < self.start or (self.end is not None and f >= self.end): return frame
+        if WATCH is not None: WATCH.append(("sticker", self.name, self.box))
         return put(frame, self.sprite, self.x, self.y, self.scale * (land(f - self.start) if self.pop else 1.0), self.angle)
