@@ -1,0 +1,18 @@
+# recordings: every user downloads their own (see paperstage/SOUNDS.md)
+/sounds/
+
+# renders and set previews
+/out/
+*.mp4
+*.wav
+*.mp3
+/paperstage/sets/*.png
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
