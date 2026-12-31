@@ -1,0 +1,29 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: ffmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Install as in the README
+        run: python -m pip install -e .
+      - name: Import the modules
+        run: python -c "import paperstage.captions, paperstage.checks, paperstage.film, paperstage.sound, paperstage.stage, paperstage.stills, paperstage.words"
+      # tests/test_tools.py and tests/test_portal.py need OpenGL 3.3 and are not run here:
+      # GitHub's standard runners have no graphics card. Run them on your own computer.
+      - name: Test the sound mix
+        run: python tests/test_music.py
